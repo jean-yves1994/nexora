@@ -38,6 +38,115 @@ export type Database = {
         }
         Relationships: []
       }
+      categories: {
+        Row: {
+          created_at: string
+          id: string
+          name: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          name: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          name?: string
+        }
+        Relationships: []
+      }
+      inventory_transactions: {
+        Row: {
+          created_at: string
+          id: string
+          product_id: string
+          quantity: number
+          reason: string | null
+          type: Database["public"]["Enums"]["inventory_txn_type"]
+          unit_cost: number | null
+          user_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          product_id: string
+          quantity: number
+          reason?: string | null
+          type: Database["public"]["Enums"]["inventory_txn_type"]
+          unit_cost?: number | null
+          user_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          product_id?: string
+          quantity?: number
+          reason?: string | null
+          type?: Database["public"]["Enums"]["inventory_txn_type"]
+          unit_cost?: number | null
+          user_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "inventory_transactions_product_id_fkey"
+            columns: ["product_id"]
+            isOneToOne: false
+            referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      products: {
+        Row: {
+          category_id: string
+          cost_price: number
+          created_at: string
+          id: string
+          is_active: boolean
+          low_stock_threshold: number
+          name: string
+          sku: string | null
+          stock_quantity: number
+          unit_price: number
+          updated_at: string
+        }
+        Insert: {
+          category_id: string
+          cost_price?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          low_stock_threshold?: number
+          name: string
+          sku?: string | null
+          stock_quantity?: number
+          unit_price?: number
+          updated_at?: string
+        }
+        Update: {
+          category_id?: string
+          cost_price?: number
+          created_at?: string
+          id?: string
+          is_active?: boolean
+          low_stock_threshold?: number
+          name?: string
+          sku?: string | null
+          stock_quantity?: number
+          unit_price?: number
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "products_category_id_fkey"
+            columns: ["category_id"]
+            isOneToOne: false
+            referencedRelation: "categories"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       profiles: {
         Row: {
           created_at: string
@@ -101,6 +210,7 @@ export type Database = {
     }
     Enums: {
       app_role: "owner" | "cashier"
+      inventory_txn_type: "stock_in" | "adjustment"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -229,6 +339,7 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["owner", "cashier"],
+      inventory_txn_type: ["stock_in", "adjustment"],
     },
   },
 } as const

@@ -9,6 +9,8 @@ import {
   Menu,
   ShoppingCart,
   Beer,
+  Boxes,
+  PackagePlus,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser, hasRole } from "@/hooks/useCurrentUser";
@@ -27,6 +29,8 @@ type NavItem = {
 const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, ownerOnly: true },
   { to: "/pos", label: "POS", icon: ShoppingCart },
+  { to: "/admin/products", label: "Products", icon: Boxes, ownerOnly: true },
+  { to: "/admin/inventory", label: "Inventory", icon: PackagePlus, ownerOnly: true },
   { to: "/admin/users", label: "Users", icon: Users, ownerOnly: true },
   { to: "/admin/audit-logs", label: "Audit Logs", icon: ScrollText, ownerOnly: true },
   { to: "/account", label: "Account", icon: UserCircle },

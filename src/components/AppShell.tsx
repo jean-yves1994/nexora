@@ -11,6 +11,7 @@ import {
   Beer,
   Boxes,
   PackagePlus,
+  Receipt,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser, hasRole } from "@/hooks/useCurrentUser";

@@ -89,7 +89,7 @@ function OrdersPage() {
     setLoading(true);
     let q = supabase
       .from("orders")
-      .select("id, order_number, status, total_amount, customer_name, notes, created_at")
+      .select("id, order_number, status, total_amount, customer_name, notes, created_at, paid_at, payment_method")
       .order("created_at", { ascending: false })
       .limit(200);
     if (statusFilter !== "all") q = q.eq("status", statusFilter as any);

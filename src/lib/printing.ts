@@ -1,0 +1,168 @@
+import { formatRWF } from "@/lib/format";
+
+export type PrintableOrderItem = {
+  product_name: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+};
+
+export type PrintableOrder = {
+  order_number: string;
+  status: string;
+  customer_name?: string | null;
+  notes?: string | null;
+  created_at: string;
+  total_amount: number;
+  items: PrintableOrderItem[];
+};
+
+const BUSINESS_NAME = "Kigali Bar & Restaurant";
+const BUSINESS_LOCATION = "Kigali, Rwanda";
+
+function baseStyles() {
+  return `
+    * { box-sizing: border-box; }
+    body { font-family: 'Helvetica', Arial, sans-serif; color: #000; padding: 24px; }
+    h1, h2, h3 { margin: 0; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .muted { color: #555; font-size: 12px; }
+    .row { display: flex; justify-content: space-between; align-items: center; }
+    .hr { border: 0; border-top: 1px dashed #000; margin: 12px 0; }
+    .solid { border: 0; border-top: 1px solid #000; margin: 12px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { padding: 6px 4px; text-align: left; }
+    th { border-bottom: 1px solid #000; }
+    .total-row td { font-size: 16px; font-weight: bold; border-top: 2px solid #000; padding-top: 8px; }
+    .status {
+      display: inline-block; padding: 4px 12px; border: 2px solid #000;
+      font-weight: bold; letter-spacing: 1px; text-transform: uppercase;
+    }
+    .status.unpaid { color: #b00; border-color: #b00; }
+    @media print {
+      body { padding: 0; }
+      .no-print { display: none; }
+    }
+  `;
+}
+
+function openPrintWindow(title: string, bodyHtml: string) {
+  const w = window.open("", "_blank", "width=820,height=900");
+  if (!w) return;
+  w.document.write(`<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>${title}</title>
+  <style>${baseStyles()}</style>
+</head>
+<body>
+${bodyHtml}
+<script>
+  window.onload = function() { setTimeout(function(){ window.print(); }, 200); };
+  window.onafterprint = function() { window.close(); };
+</script>
+</body>
+</html>`);
+  w.document.close();
+}
+
+function escapeHtml(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    c === "&" ? "&amp;" :
+    c === "<" ? "&lt;" :
+    c === ">" ? "&gt;" :
+    c === '"' ? "&quot;" : "&#39;",
+  );
+}
+
+function formatDate(iso: string): string {
+  const d = new Date(iso);
+  return d.toLocaleString("en-GB", {
+    year: "numeric", month: "short", day: "2-digit",
+    hour: "2-digit", minute: "2-digit",
+  });
+}
+
+export function printCustomerBill(order: PrintableOrder) {
+  const statusClass = order.status === "unpaid" ? "unpaid" : "";
+  const statusLabel =
+    order.status === "unpaid" ? "NOT PAID" :
+    order.status === "pending_payment" ? "PENDING PAYMENT" :
+    order.status === "paid" ? "PAID" :
+    order.status === "cancelled" ? "CANCELLED" : order.status;
+
+  const itemRows = order.items.map((it) => `
+    <tr>
+      <td>${escapeHtml(it.product_name)}</td>
+      <td class="right">${it.quantity}</td>
+      <td class="right">${formatRWF(it.unit_price)}</td>
+      <td class="right">${formatRWF(it.line_total)}</td>
+    </tr>
+  `).join("");
+
+  const html = `
+    <div class="center">
+      <h2>${BUSINESS_NAME}</h2>
+      <div class="muted">${BUSINESS_LOCATION}</div>
+    </div>
+    <hr class="solid" />
+    <div class="row">
+      <div>
+        <div><strong>Order:</strong> ${escapeHtml(order.order_number)}</div>
+        <div class="muted">${formatDate(order.created_at)}</div>
+        ${order.customer_name ? `<div><strong>Customer:</strong> ${escapeHtml(order.customer_name)}</div>` : ""}
+      </div>
+      <div class="right">
+        <span class="status ${statusClass}">${statusLabel}</span>
+      </div>
+    </div>
+    <hr class="hr" />
+    <table>
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th class="right">Qty</th>
+          <th class="right">Price</th>
+          <th class="right">Amount</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${itemRows}
+        <tr class="total-row">
+          <td colspan="3">TOTAL (RWF)</td>
+          <td class="right">${formatRWF(order.total_amount)}</td>
+        </tr>
+      </tbody>
+    </table>
+    ${order.notes ? `<hr class="hr" /><div class="muted"><strong>Notes:</strong> ${escapeHtml(order.notes)}</div>` : ""}
+    <hr class="hr" />
+    <div class="center muted">Thank you · Murakoze cyane</div>
+  `;
+  openPrintWindow(`Bill ${order.order_number}`, html);
+}
+
+export function printBarTicket(order: PrintableOrder) {
+  const itemRows = order.items.map((it) => `
+    <tr>
+      <td style="font-size:18px;font-weight:bold;">${escapeHtml(it.product_name)}</td>
+      <td class="right" style="font-size:22px;font-weight:bold;">× ${it.quantity}</td>
+    </tr>
+  `).join("");
+
+  const html = `
+    <div class="center">
+      <h2>BAR TICKET</h2>
+      <div><strong>${escapeHtml(order.order_number)}</strong></div>
+      <div class="muted">${formatDate(order.created_at)}</div>
+      ${order.customer_name ? `<div><strong>${escapeHtml(order.customer_name)}</strong></div>` : ""}
+    </div>
+    <hr class="solid" />
+    <table>
+      <tbody>${itemRows}</tbody>
+    </table>
+    ${order.notes ? `<hr class="hr" /><div><strong>Notes:</strong> ${escapeHtml(order.notes)}</div>` : ""}
+  `;
+  openPrintWindow(`Bar Ticket ${order.order_number}`, html);
+}

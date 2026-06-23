@@ -1,32 +1,355 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useMemo, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { Search, Plus, Minus, Trash2, ShoppingCart, Printer, X } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { ShoppingCart } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import { formatRWF } from "@/lib/format";
+import { createOrder } from "@/lib/orders.functions";
+import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
 
 export const Route = createFileRoute("/_authenticated/pos")({
   head: () => ({ meta: [{ title: "Point of Sale" }] }),
   component: PosPage,
 });
 
+type Product = {
+  id: string;
+  name: string;
+  sku: string | null;
+  unit_price: number;
+  stock_quantity: number;
+  category_id: string;
+  is_active: boolean;
+  categories?: { name: string } | null;
+};
+
+type CartLine = {
+  product_id: string;
+  name: string;
+  unit_price: number;
+  quantity: number;
+};
+
 function PosPage() {
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [activeCat, setActiveCat] = useState<string>("all");
+  const [search, setSearch] = useState("");
+  const [cart, setCart] = useState<CartLine[]>([]);
+  const [customerName, setCustomerName] = useState("");
+  const [notes, setNotes] = useState("");
+  const [submitting, setSubmitting] = useState(false);
+
+  const createOrderFn = useServerFn(createOrder);
+
+  async function loadData() {
+    const [{ data: prods }, { data: cats }] = await Promise.all([
+      supabase
+        .from("products")
+        .select("id, name, sku, unit_price, stock_quantity, category_id, is_active, categories(name)")
+        .eq("is_active", true)
+        .order("name"),
+      supabase.from("categories").select("id, name").order("name"),
+    ]);
+    setProducts((prods ?? []) as any);
+    setCategories(cats ?? []);
+  }
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return products.filter((p) => {
+      if (activeCat !== "all" && p.category_id !== activeCat) return false;
+      if (!q) return true;
+      return (
+        p.name.toLowerCase().includes(q) ||
+        (p.sku ?? "").toLowerCase().includes(q)
+      );
+    });
+  }, [products, activeCat, search]);
+
+  const total = cart.reduce((sum, l) => sum + l.unit_price * l.quantity, 0);
+
+  function addToCart(p: Product) {
+    setCart((cur) => {
+      const idx = cur.findIndex((l) => l.product_id === p.id);
+      if (idx >= 0) {
+        const copy = [...cur];
+        copy[idx] = { ...copy[idx], quantity: copy[idx].quantity + 1 };
+        return copy;
+      }
+      return [
+        ...cur,
+        { product_id: p.id, name: p.name, unit_price: Number(p.unit_price), quantity: 1 },
+      ];
+    });
+  }
+
+  function changeQty(id: string, delta: number) {
+    setCart((cur) =>
+      cur
+        .map((l) =>
+          l.product_id === id ? { ...l, quantity: Math.max(0, l.quantity + delta) } : l,
+        )
+        .filter((l) => l.quantity > 0),
+    );
+  }
+
+  function setQty(id: string, qty: number) {
+    setCart((cur) =>
+      cur
+        .map((l) => (l.product_id === id ? { ...l, quantity: Math.max(0, qty) } : l))
+        .filter((l) => l.quantity > 0),
+    );
+  }
+
+  function removeLine(id: string) {
+    setCart((cur) => cur.filter((l) => l.product_id !== id));
+  }
+
+  function clearAll() {
+    setCart([]);
+    setCustomerName("");
+    setNotes("");
+  }
+
+  async function submit(printBar: boolean) {
+    if (cart.length === 0) {
+      toast.error("Cart is empty");
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await createOrderFn({
+        data: {
+          customer_name: customerName || null,
+          notes: notes || null,
+          items: cart.map((l) => ({ product_id: l.product_id, quantity: l.quantity })),
+        },
+      });
+      const printable: PrintableOrder = {
+        order_number: res.order_number,
+        status: "unpaid",
+        customer_name: customerName || null,
+        notes: notes || null,
+        created_at: new Date().toISOString(),
+        total_amount: total,
+        items: cart.map((l) => ({
+          product_name: l.name,
+          unit_price: l.unit_price,
+          quantity: l.quantity,
+          line_total: l.unit_price * l.quantity,
+        })),
+      };
+      toast.success(`Order ${res.order_number} created`);
+      printCustomerBill(printable);
+      if (printBar) setTimeout(() => printBarTicket(printable), 600);
+      clearAll();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to create order");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-semibold">Point of Sale</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          The cashier workspace will live here.
-        </p>
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Point of Sale</h1>
+          <p className="text-sm text-muted-foreground">
+            Create an unpaid order and print the customer bill.
+          </p>
+        </div>
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle className="flex items-center gap-2">
-            <ShoppingCart className="h-5 w-5" /> Phase 2
-          </CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground">
-          POS, product search, cart, payments (Cash / MoMo / Card), and automatic receipt
-          printing will be implemented next.
-        </CardContent>
-      </Card>
+
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+        {/* Products */}
+        <div className="lg:col-span-2 space-y-3">
+          <div className="flex flex-col sm:flex-row gap-2">
+            <div className="relative flex-1">
+              <Search className="h-4 w-4 absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                placeholder="Search products or SKU…"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                className="pl-9"
+              />
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant={activeCat === "all" ? "default" : "outline"}
+              onClick={() => setActiveCat("all")}
+            >
+              All
+            </Button>
+            {categories.map((c) => (
+              <Button
+                key={c.id}
+                size="sm"
+                variant={activeCat === c.id ? "default" : "outline"}
+                onClick={() => setActiveCat(c.id)}
+              >
+                {c.name}
+              </Button>
+            ))}
+          </div>
+          <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+            {filtered.map((p) => (
+              <button
+                key={p.id}
+                onClick={() => addToCart(p)}
+                className="text-left border border-border rounded-md p-3 hover:bg-accent transition-colors"
+              >
+                <div className="font-medium text-sm leading-tight">{p.name}</div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  {p.categories?.name ?? ""}
+                </div>
+                <div className="mt-2 flex items-center justify-between">
+                  <span className="text-sm font-semibold">{formatRWF(p.unit_price)}</span>
+                  <Badge variant={p.stock_quantity > 0 ? "secondary" : "destructive"}>
+                    {p.stock_quantity}
+                  </Badge>
+                </div>
+              </button>
+            ))}
+            {filtered.length === 0 && (
+              <div className="col-span-full text-sm text-muted-foreground py-8 text-center">
+                No products found.
+              </div>
+            )}
+          </div>
+        </div>
+
+        {/* Cart */}
+        <Card className="h-fit lg:sticky lg:top-4">
+          <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-base">
+              <ShoppingCart className="h-4 w-4" /> Current Order
+              {cart.length > 0 && (
+                <Badge variant="secondary" className="ml-auto">
+                  {cart.reduce((s, l) => s + l.quantity, 0)} items
+                </Badge>
+              )}
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="space-y-3">
+            {cart.length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">
+                Tap products to add them.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-[40vh] overflow-auto pr-1">
+                {cart.map((l) => (
+                  <div key={l.product_id} className="border border-border rounded-md p-2">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="text-sm font-medium leading-tight">{l.name}</div>
+                      <button
+                        onClick={() => removeLine(l.product_id)}
+                        className="text-muted-foreground hover:text-destructive"
+                        aria-label="Remove"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <div className="mt-1 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          className="h-7 w-7"
+                          onClick={() => changeQty(l.product_id, -1)}
+                        >
+                          <Minus className="h-3 w-3" />
+                        </Button>
+                        <Input
+                          value={l.quantity}
+                          onChange={(e) =>
+                            setQty(l.product_id, parseInt(e.target.value) || 0)
+                          }
+                          className="h-7 w-14 text-center"
+                        />
+                        <Button
+                          size="icon"
+                          variant="outline"
+                          className="h-7 w-7"
+                          onClick={() => changeQty(l.product_id, 1)}
+                        >
+                          <Plus className="h-3 w-3" />
+                        </Button>
+                      </div>
+                      <div className="text-sm font-semibold">
+                        {formatRWF(l.unit_price * l.quantity)}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            <div className="space-y-2 pt-2 border-t border-border">
+              <div>
+                <Label htmlFor="customer">Customer / Table (optional)</Label>
+                <Input
+                  id="customer"
+                  value={customerName}
+                  onChange={(e) => setCustomerName(e.target.value)}
+                  placeholder="Table 5"
+                />
+              </div>
+              <div>
+                <Label htmlFor="notes">Notes (optional)</Label>
+                <Textarea
+                  id="notes"
+                  value={notes}
+                  onChange={(e) => setNotes(e.target.value)}
+                  rows={2}
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-between pt-2 border-t border-border">
+              <span className="text-sm text-muted-foreground">Total</span>
+              <span className="text-xl font-bold">{formatRWF(total)}</span>
+            </div>
+
+            <div className="grid grid-cols-1 gap-2">
+              <Button
+                onClick={() => submit(false)}
+                disabled={submitting || cart.length === 0}
+              >
+                <Printer className="h-4 w-4 mr-2" />
+                Create &amp; Print Bill
+              </Button>
+              <Button
+                variant="outline"
+                onClick={() => submit(true)}
+                disabled={submitting || cart.length === 0}
+              >
+                <Printer className="h-4 w-4 mr-2" />
+                Create + Bar Ticket
+              </Button>
+              {cart.length > 0 && (
+                <Button variant="ghost" onClick={clearAll} disabled={submitting}>
+                  <X className="h-4 w-4 mr-2" /> Clear
+                </Button>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      </div>
     </div>
   );
 }

@@ -15,6 +15,16 @@ export type PrintableOrder = {
   created_at: string;
   total_amount: number;
   items: PrintableOrderItem[];
+  payment_method?: string | null;
+  paid_at?: string | null;
+  payment_reference?: string | null;
+};
+
+const PAYMENT_LABELS: Record<string, string> = {
+  cash: "Cash",
+  mtn_momo: "MTN MoMo",
+  airtel_money: "Airtel Money",
+  card: "Card",
 };
 
 const BUSINESS_NAME = "Kigali Bar & Restaurant";
@@ -40,6 +50,9 @@ function baseStyles() {
       font-weight: bold; letter-spacing: 1px; text-transform: uppercase;
     }
     .status.unpaid { color: #b00; border-color: #b00; }
+    .status.paid { color: #060; border-color: #060; }
+    .pay-info { margin-top: 8px; font-size: 13px; }
+    .pay-info strong { display: inline-block; min-width: 90px; }
     @media print {
       body { padding: 0; }
       .no-print { display: none; }
@@ -86,12 +99,22 @@ function formatDate(iso: string): string {
 }
 
 export function printCustomerBill(order: PrintableOrder) {
-  const statusClass = order.status === "unpaid" ? "unpaid" : "";
+  const statusClass =
+    order.status === "unpaid" ? "unpaid" :
+    order.status === "paid" ? "paid" : "";
   const statusLabel =
     order.status === "unpaid" ? "NOT PAID" :
     order.status === "pending_payment" ? "PENDING PAYMENT" :
     order.status === "paid" ? "PAID" :
     order.status === "cancelled" ? "CANCELLED" : order.status;
+  const payInfo = order.status === "paid" ? `
+    <hr class="hr" />
+    <div class="pay-info">
+      <div><strong>Method:</strong> ${escapeHtml(PAYMENT_LABELS[order.payment_method ?? ""] ?? order.payment_method ?? "—")}</div>
+      ${order.paid_at ? `<div><strong>Paid at:</strong> ${formatDate(order.paid_at)}</div>` : ""}
+      ${order.payment_reference ? `<div><strong>Ref:</strong> ${escapeHtml(order.payment_reference)}</div>` : ""}
+    </div>
+  ` : "";
 
   const itemRows = order.items.map((it) => `
     <tr>
@@ -137,6 +160,7 @@ export function printCustomerBill(order: PrintableOrder) {
       </tbody>
     </table>
     ${order.notes ? `<hr class="hr" /><div class="muted"><strong>Notes:</strong> ${escapeHtml(order.notes)}</div>` : ""}
+    ${payInfo}
     <hr class="hr" />
     <div class="center muted">Thank you · Murakoze cyane</div>
   `;

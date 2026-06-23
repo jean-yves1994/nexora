@@ -1,0 +1,269 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
+import { useServerFn } from "@tanstack/react-start";
+import { toast } from "sonner";
+import { Printer, X, RefreshCw } from "lucide-react";
+import { supabase } from "@/integrations/supabase/client";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
+} from "@/components/ui/table";
+import {
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+} from "@/components/ui/dialog";
+import { formatRWF } from "@/lib/format";
+import { cancelOrder } from "@/lib/orders.functions";
+import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
+
+export const Route = createFileRoute("/_authenticated/orders")({
+  head: () => ({ meta: [{ title: "Orders" }] }),
+  component: OrdersPage,
+});
+
+type OrderRow = {
+  id: string;
+  order_number: string;
+  status: "unpaid" | "pending_payment" | "paid" | "cancelled";
+  total_amount: number;
+  customer_name: string | null;
+  notes: string | null;
+  created_at: string;
+};
+
+type OrderItem = {
+  product_name: string;
+  unit_price: number;
+  quantity: number;
+  line_total: number;
+};
+
+const STATUS_COLORS: Record<OrderRow["status"], string> = {
+  unpaid: "bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30",
+  pending_payment: "bg-blue-500/15 text-blue-700 dark:text-blue-400 border-blue-500/30",
+  paid: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30",
+  cancelled: "bg-muted text-muted-foreground border-border",
+};
+
+const STATUS_LABEL: Record<OrderRow["status"], string> = {
+  unpaid: "Not Paid",
+  pending_payment: "Pending",
+  paid: "Paid",
+  cancelled: "Cancelled",
+};
+
+function OrdersPage() {
+  const [orders, setOrders] = useState<OrderRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<string>("all");
+  const [cancelTarget, setCancelTarget] = useState<OrderRow | null>(null);
+  const [cancelReason, setCancelReason] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const cancelOrderFn = useServerFn(cancelOrder);
+
+  async function load() {
+    setLoading(true);
+    let q = supabase
+      .from("orders")
+      .select("id, order_number, status, total_amount, customer_name, notes, created_at")
+      .order("created_at", { ascending: false })
+      .limit(200);
+    if (statusFilter !== "all") q = q.eq("status", statusFilter as any);
+    const { data, error } = await q;
+    if (error) toast.error(error.message);
+    setOrders((data ?? []) as any);
+    setLoading(false);
+  }
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusFilter]);
+
+  async function fetchItems(orderId: string): Promise<OrderItem[]> {
+    const { data, error } = await supabase
+      .from("order_items")
+      .select("product_name, unit_price, quantity, line_total")
+      .eq("order_id", orderId)
+      .order("created_at");
+    if (error) {
+      toast.error(error.message);
+      return [];
+    }
+    return (data ?? []) as any;
+  }
+
+  async function reprint(order: OrderRow, kind: "bill" | "bar") {
+    const items = await fetchItems(order.id);
+    const printable: PrintableOrder = {
+      order_number: order.order_number,
+      status: order.status,
+      customer_name: order.customer_name,
+      notes: order.notes,
+      created_at: order.created_at,
+      total_amount: Number(order.total_amount),
+      items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
+    };
+    if (kind === "bill") printCustomerBill(printable);
+    else printBarTicket(printable);
+  }
+
+  async function confirmCancel() {
+    if (!cancelTarget) return;
+    if (!cancelReason.trim()) {
+      toast.error("Reason is required");
+      return;
+    }
+    setBusy(true);
+    try {
+      await cancelOrderFn({ data: { id: cancelTarget.id, reason: cancelReason.trim() } });
+      toast.success(`${cancelTarget.order_number} cancelled`);
+      setCancelTarget(null);
+      setCancelReason("");
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to cancel");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-semibold">Orders</h1>
+          <p className="text-sm text-muted-foreground">
+            Recent orders. Reprint bills or cancel before payment.
+          </p>
+        </div>
+        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+          <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh
+        </Button>
+      </div>
+
+      <div className="flex flex-wrap gap-2">
+        {(["all", "unpaid", "pending_payment", "paid", "cancelled"] as const).map((s) => (
+          <Button
+            key={s}
+            size="sm"
+            variant={statusFilter === s ? "default" : "outline"}
+            onClick={() => setStatusFilter(s)}
+          >
+            {s === "all" ? "All" : STATUS_LABEL[s as OrderRow["status"]]}
+          </Button>
+        ))}
+      </div>
+
+      <Card>
+        <CardHeader className="pb-3">
+          <CardTitle className="text-base">{orders.length} order(s)</CardTitle>
+        </CardHeader>
+        <CardContent className="p-0">
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  <TableHead>Order</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead>Created</TableHead>
+                  <TableHead className="text-right">Actions</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orders.map((o) => (
+                  <TableRow key={o.id}>
+                    <TableCell className="font-mono text-xs">{o.order_number}</TableCell>
+                    <TableCell>{o.customer_name ?? "—"}</TableCell>
+                    <TableCell>
+                      <Badge variant="outline" className={STATUS_COLORS[o.status]}>
+                        {STATUS_LABEL[o.status]}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {formatRWF(o.total_amount)}
+                    </TableCell>
+                    <TableCell className="text-xs text-muted-foreground">
+                      {new Date(o.created_at).toLocaleString("en-GB")}
+                    </TableCell>
+                    <TableCell className="text-right">
+                      <div className="flex justify-end gap-1">
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => reprint(o, "bill")}
+                          title="Reprint customer bill"
+                        >
+                          <Printer className="h-4 w-4" />
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => reprint(o, "bar")}
+                          title="Print bar ticket"
+                        >
+                          Bar
+                        </Button>
+                        {o.status !== "paid" && o.status !== "cancelled" && (
+                          <Button
+                            size="sm"
+                            variant="ghost"
+                            className="text-destructive"
+                            onClick={() => {
+                              setCancelTarget(o);
+                              setCancelReason("");
+                            }}
+                          >
+                            <X className="h-4 w-4" />
+                          </Button>
+                        )}
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                ))}
+                {orders.length === 0 && !loading && (
+                  <TableRow>
+                    <TableCell colSpan={6} className="text-center text-muted-foreground py-8">
+                      No orders yet.
+                    </TableCell>
+                  </TableRow>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Dialog open={!!cancelTarget} onOpenChange={(o) => !o && setCancelTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Cancel order {cancelTarget?.order_number}</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-2">
+            <Label htmlFor="reason">Reason</Label>
+            <Input
+              id="reason"
+              value={cancelReason}
+              onChange={(e) => setCancelReason(e.target.value)}
+              placeholder="e.g. Customer changed mind"
+            />
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setCancelTarget(null)} disabled={busy}>
+              Keep order
+            </Button>
+            <Button variant="destructive" onClick={confirmCancel} disabled={busy}>
+              Cancel order
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -263,7 +263,16 @@ function OrdersPage() {
                       {new Date(o.created_at).toLocaleString("en-GB")}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
+                      <div className="flex justify-end gap-1 flex-wrap">
+                        {o.status !== "paid" && o.status !== "cancelled" && (
+                          <Button
+                            size="sm"
+                            onClick={() => openPay(o)}
+                            title="Confirm payment"
+                          >
+                            <CreditCard className="h-4 w-4 mr-1" /> Pay
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"
@@ -330,6 +339,60 @@ function OrdersPage() {
             </Button>
             <Button variant="destructive" onClick={confirmCancel} disabled={busy}>
               Cancel order
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!payTarget} onOpenChange={(o) => !o && setPayTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm payment · {payTarget?.order_number}</DialogTitle>
+            <DialogDescription>
+              Total due: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>.
+              Marking as paid will deduct stock and lock this order.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Payment method</Label>
+              <Select value={payMethod} onValueChange={(v) => setPayMethod(v as PaymentMethod)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {PAYMENT_OPTIONS.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="pay-amount">Amount received (RWF)</Label>
+              <Input
+                id="pay-amount"
+                type="number"
+                inputMode="decimal"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+              />
+            </div>
+            {payMethod !== "cash" && (
+              <div>
+                <Label htmlFor="pay-ref">Reference (optional)</Label>
+                <Input
+                  id="pay-ref"
+                  value={payReference}
+                  onChange={(e) => setPayReference(e.target.value)}
+                  placeholder={payMethod === "card" ? "Last 4 / approval" : "Transaction ID"}
+                />
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPayTarget(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={confirmPay} disabled={busy}>
+              <CreditCard className="h-4 w-4 mr-2" /> Mark Paid &amp; Print
             </Button>
           </DialogFooter>
         </DialogContent>

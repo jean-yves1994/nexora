@@ -76,9 +76,14 @@ function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [cancelTarget, setCancelTarget] = useState<OrderRow | null>(null);
   const [cancelReason, setCancelReason] = useState("");
+  const [payTarget, setPayTarget] = useState<OrderRow | null>(null);
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
+  const [payAmount, setPayAmount] = useState<string>("");
+  const [payReference, setPayReference] = useState("");
   const [busy, setBusy] = useState(false);
 
   const cancelOrderFn = useServerFn(cancelOrder);
+  const markPaidFn = useServerFn(markOrderPaid);
 
   async function load() {
     setLoading(true);

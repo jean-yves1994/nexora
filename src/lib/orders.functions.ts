@@ -48,6 +48,7 @@ export const createOrder = createServerFn({ method: "POST" })
     const { data: order, error: oErr } = await supabase
       .from("orders")
       .insert({
+        order_number: "", // trigger assigns ORD-XXXXXX
         cashier_id: userId,
         customer_name: data.customer_name?.trim() || null,
         notes: data.notes?.trim() || null,

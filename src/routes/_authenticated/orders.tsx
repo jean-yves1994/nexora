@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Printer, X, RefreshCw } from "lucide-react";
+import { Printer, X, RefreshCw, CreditCard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,16 +13,29 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { formatRWF } from "@/lib/format";
 import { cancelOrder } from "@/lib/orders.functions";
+import { markOrderPaid } from "@/lib/payments.functions";
 import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
 
 export const Route = createFileRoute("/_authenticated/orders")({
   head: () => ({ meta: [{ title: "Orders" }] }),
   component: OrdersPage,
 });
+
+type PaymentMethod = "cash" | "mtn_momo" | "airtel_money" | "card";
+
+const PAYMENT_OPTIONS: { value: PaymentMethod; label: string }[] = [
+  { value: "cash", label: "Cash" },
+  { value: "mtn_momo", label: "MTN MoMo" },
+  { value: "airtel_money", label: "Airtel Money" },
+  { value: "card", label: "Card" },
+];
 
 type OrderRow = {
   id: string;
@@ -32,6 +45,8 @@ type OrderRow = {
   customer_name: string | null;
   notes: string | null;
   created_at: string;
+  paid_at?: string | null;
+  payment_method?: PaymentMethod | null;
 };
 
 type OrderItem = {

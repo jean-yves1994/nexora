@@ -30,6 +30,7 @@ type NavItem = {
 const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, ownerOnly: true },
   { to: "/pos", label: "POS", icon: ShoppingCart },
+  { to: "/orders", label: "Orders", icon: Receipt },
   { to: "/admin/products", label: "Products", icon: Boxes, ownerOnly: true },
   { to: "/admin/inventory", label: "Inventory", icon: PackagePlus, ownerOnly: true },
   { to: "/admin/users", label: "Users", icon: Users, ownerOnly: true },

@@ -127,10 +127,60 @@ function OrdersPage() {
       created_at: order.created_at,
       total_amount: Number(order.total_amount),
       items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
+      payment_method: order.payment_method ?? null,
+      paid_at: order.paid_at ?? null,
     };
     if (kind === "bill") printCustomerBill(printable);
     else printBarTicket(printable);
   }
+
+  function openPay(order: OrderRow) {
+    setPayTarget(order);
+    setPayMethod("cash");
+    setPayAmount(String(Number(order.total_amount)));
+    setPayReference("");
+  }
+
+  async function confirmPay() {
+    if (!payTarget) return;
+    const amount = parseFloat(payAmount);
+    if (isNaN(amount) || amount < 0) {
+      toast.error("Enter a valid amount");
+      return;
+    }
+    setBusy(true);
+    try {
+      await markPaidFn({
+        data: {
+          order_id: payTarget.id,
+          method: payMethod,
+          amount,
+          reference: payReference.trim() || null,
+        },
+      });
+      toast.success(`${payTarget.order_number} paid`);
+      const items = await fetchItems(payTarget.id);
+      printCustomerBill({
+        order_number: payTarget.order_number,
+        status: "paid",
+        customer_name: payTarget.customer_name,
+        notes: payTarget.notes,
+        created_at: payTarget.created_at,
+        total_amount: Number(payTarget.total_amount),
+        items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
+        payment_method: payMethod,
+        paid_at: new Date().toISOString(),
+        payment_reference: payReference.trim() || null,
+      });
+      setPayTarget(null);
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to record payment");
+    } finally {
+      setBusy(false);
+    }
+  }
+
 
   async function confirmCancel() {
     if (!cancelTarget) return;

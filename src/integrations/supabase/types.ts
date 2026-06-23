@@ -63,6 +63,7 @@ export type Database = {
           product_id: string
           quantity: number
           reason: string | null
+          reference_order_id: string | null
           type: Database["public"]["Enums"]["inventory_txn_type"]
           unit_cost: number | null
           user_id: string | null
@@ -73,6 +74,7 @@ export type Database = {
           product_id: string
           quantity: number
           reason?: string | null
+          reference_order_id?: string | null
           type: Database["public"]["Enums"]["inventory_txn_type"]
           unit_cost?: number | null
           user_id?: string | null
@@ -83,6 +85,7 @@ export type Database = {
           product_id?: string
           quantity?: number
           reason?: string | null
+          reference_order_id?: string | null
           type?: Database["public"]["Enums"]["inventory_txn_type"]
           unit_cost?: number | null
           user_id?: string | null
@@ -93,6 +96,13 @@ export type Database = {
             columns: ["product_id"]
             isOneToOne: false
             referencedRelation: "products"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "inventory_transactions_reference_order_id_fkey"
+            columns: ["reference_order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
             referencedColumns: ["id"]
           },
         ]
@@ -155,6 +165,8 @@ export type Database = {
           id: string
           notes: string | null
           order_number: string
+          paid_at: string | null
+          payment_method: Database["public"]["Enums"]["payment_method"] | null
           status: Database["public"]["Enums"]["order_status"]
           total_amount: number
           updated_at: string
@@ -168,6 +180,8 @@ export type Database = {
           id?: string
           notes?: string | null
           order_number: string
+          paid_at?: string | null
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
           status?: Database["public"]["Enums"]["order_status"]
           total_amount?: number
           updated_at?: string
@@ -181,11 +195,51 @@ export type Database = {
           id?: string
           notes?: string | null
           order_number?: string
+          paid_at?: string | null
+          payment_method?: Database["public"]["Enums"]["payment_method"] | null
           status?: Database["public"]["Enums"]["order_status"]
           total_amount?: number
           updated_at?: string
         }
         Relationships: []
+      }
+      payments: {
+        Row: {
+          amount: number
+          created_at: string
+          id: string
+          method: Database["public"]["Enums"]["payment_method"]
+          order_id: string
+          received_by: string | null
+          reference: string | null
+        }
+        Insert: {
+          amount: number
+          created_at?: string
+          id?: string
+          method: Database["public"]["Enums"]["payment_method"]
+          order_id: string
+          received_by?: string | null
+          reference?: string | null
+        }
+        Update: {
+          amount?: number
+          created_at?: string
+          id?: string
+          method?: Database["public"]["Enums"]["payment_method"]
+          order_id?: string
+          received_by?: string | null
+          reference?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "payments_order_id_fkey"
+            columns: ["order_id"]
+            isOneToOne: false
+            referencedRelation: "orders"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       products: {
         Row: {
@@ -300,8 +354,9 @@ export type Database = {
     }
     Enums: {
       app_role: "owner" | "cashier"
-      inventory_txn_type: "stock_in" | "adjustment"
+      inventory_txn_type: "stock_in" | "adjustment" | "sale"
       order_status: "unpaid" | "pending_payment" | "paid" | "cancelled"
+      payment_method: "cash" | "mtn_momo" | "airtel_money" | "card"
     }
     CompositeTypes: {
       [_ in never]: never
@@ -430,8 +485,9 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["owner", "cashier"],
-      inventory_txn_type: ["stock_in", "adjustment"],
+      inventory_txn_type: ["stock_in", "adjustment", "sale"],
       order_status: ["unpaid", "pending_payment", "paid", "cancelled"],
+      payment_method: ["cash", "mtn_momo", "airtel_money", "card"],
     },
   },
 } as const

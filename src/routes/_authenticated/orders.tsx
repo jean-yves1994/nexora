@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
-import { Printer, X, RefreshCw } from "lucide-react";
+import { Printer, X, RefreshCw, CreditCard } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -13,16 +13,29 @@ import {
   Table, TableBody, TableCell, TableHead, TableHeader, TableRow,
 } from "@/components/ui/table";
 import {
-  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle,
+  Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from "@/components/ui/dialog";
+import {
+  Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
+} from "@/components/ui/select";
 import { formatRWF } from "@/lib/format";
 import { cancelOrder } from "@/lib/orders.functions";
+import { markOrderPaid } from "@/lib/payments.functions";
 import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
 
 export const Route = createFileRoute("/_authenticated/orders")({
   head: () => ({ meta: [{ title: "Orders" }] }),
   component: OrdersPage,
 });
+
+type PaymentMethod = "cash" | "mtn_momo" | "airtel_money" | "card";
+
+const PAYMENT_OPTIONS: { value: PaymentMethod; label: string }[] = [
+  { value: "cash", label: "Cash" },
+  { value: "mtn_momo", label: "MTN MoMo" },
+  { value: "airtel_money", label: "Airtel Money" },
+  { value: "card", label: "Card" },
+];
 
 type OrderRow = {
   id: string;
@@ -32,6 +45,8 @@ type OrderRow = {
   customer_name: string | null;
   notes: string | null;
   created_at: string;
+  paid_at?: string | null;
+  payment_method?: PaymentMethod | null;
 };
 
 type OrderItem = {
@@ -61,15 +76,20 @@ function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [cancelTarget, setCancelTarget] = useState<OrderRow | null>(null);
   const [cancelReason, setCancelReason] = useState("");
+  const [payTarget, setPayTarget] = useState<OrderRow | null>(null);
+  const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
+  const [payAmount, setPayAmount] = useState<string>("");
+  const [payReference, setPayReference] = useState("");
   const [busy, setBusy] = useState(false);
 
   const cancelOrderFn = useServerFn(cancelOrder);
+  const markPaidFn = useServerFn(markOrderPaid);
 
   async function load() {
     setLoading(true);
     let q = supabase
       .from("orders")
-      .select("id, order_number, status, total_amount, customer_name, notes, created_at")
+      .select("id, order_number, status, total_amount, customer_name, notes, created_at, paid_at, payment_method")
       .order("created_at", { ascending: false })
       .limit(200);
     if (statusFilter !== "all") q = q.eq("status", statusFilter as any);
@@ -107,10 +127,60 @@ function OrdersPage() {
       created_at: order.created_at,
       total_amount: Number(order.total_amount),
       items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
+      payment_method: order.payment_method ?? null,
+      paid_at: order.paid_at ?? null,
     };
     if (kind === "bill") printCustomerBill(printable);
     else printBarTicket(printable);
   }
+
+  function openPay(order: OrderRow) {
+    setPayTarget(order);
+    setPayMethod("cash");
+    setPayAmount(String(Number(order.total_amount)));
+    setPayReference("");
+  }
+
+  async function confirmPay() {
+    if (!payTarget) return;
+    const amount = parseFloat(payAmount);
+    if (isNaN(amount) || amount < 0) {
+      toast.error("Enter a valid amount");
+      return;
+    }
+    setBusy(true);
+    try {
+      await markPaidFn({
+        data: {
+          order_id: payTarget.id,
+          method: payMethod,
+          amount,
+          reference: payReference.trim() || null,
+        },
+      });
+      toast.success(`${payTarget.order_number} paid`);
+      const items = await fetchItems(payTarget.id);
+      printCustomerBill({
+        order_number: payTarget.order_number,
+        status: "paid",
+        customer_name: payTarget.customer_name,
+        notes: payTarget.notes,
+        created_at: payTarget.created_at,
+        total_amount: Number(payTarget.total_amount),
+        items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
+        payment_method: payMethod,
+        paid_at: new Date().toISOString(),
+        payment_reference: payReference.trim() || null,
+      });
+      setPayTarget(null);
+      await load();
+    } catch (e: any) {
+      toast.error(e?.message ?? "Failed to record payment");
+    } finally {
+      setBusy(false);
+    }
+  }
+
 
   async function confirmCancel() {
     if (!cancelTarget) return;
@@ -193,7 +263,16 @@ function OrdersPage() {
                       {new Date(o.created_at).toLocaleString("en-GB")}
                     </TableCell>
                     <TableCell className="text-right">
-                      <div className="flex justify-end gap-1">
+                      <div className="flex justify-end gap-1 flex-wrap">
+                        {o.status !== "paid" && o.status !== "cancelled" && (
+                          <Button
+                            size="sm"
+                            onClick={() => openPay(o)}
+                            title="Confirm payment"
+                          >
+                            <CreditCard className="h-4 w-4 mr-1" /> Pay
+                          </Button>
+                        )}
                         <Button
                           size="sm"
                           variant="ghost"
@@ -260,6 +339,60 @@ function OrdersPage() {
             </Button>
             <Button variant="destructive" onClick={confirmCancel} disabled={busy}>
               Cancel order
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!payTarget} onOpenChange={(o) => !o && setPayTarget(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Confirm payment · {payTarget?.order_number}</DialogTitle>
+            <DialogDescription>
+              Total due: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>.
+              Marking as paid will deduct stock and lock this order.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-3">
+            <div>
+              <Label>Payment method</Label>
+              <Select value={payMethod} onValueChange={(v) => setPayMethod(v as PaymentMethod)}>
+                <SelectTrigger><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  {PAYMENT_OPTIONS.map((p) => (
+                    <SelectItem key={p.value} value={p.value}>{p.label}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="pay-amount">Amount received (RWF)</Label>
+              <Input
+                id="pay-amount"
+                type="number"
+                inputMode="decimal"
+                value={payAmount}
+                onChange={(e) => setPayAmount(e.target.value)}
+              />
+            </div>
+            {payMethod !== "cash" && (
+              <div>
+                <Label htmlFor="pay-ref">Reference (optional)</Label>
+                <Input
+                  id="pay-ref"
+                  value={payReference}
+                  onChange={(e) => setPayReference(e.target.value)}
+                  placeholder={payMethod === "card" ? "Last 4 / approval" : "Transaction ID"}
+                />
+              </div>
+            )}
+          </div>
+          <DialogFooter>
+            <Button variant="ghost" onClick={() => setPayTarget(null)} disabled={busy}>
+              Cancel
+            </Button>
+            <Button onClick={confirmPay} disabled={busy}>
+              <CreditCard className="h-4 w-4 mr-2" /> Mark Paid &amp; Print
             </Button>
           </DialogFooter>
         </DialogContent>

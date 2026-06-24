@@ -1,9 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { useQuery } from "@tanstack/react-query";
+import { useServerFn } from "@tanstack/react-start";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { useCurrentUser, hasRole } from "@/hooks/useCurrentUser";
-import { Wallet, Receipt, TrendingUp, Package } from "lucide-react";
+import { Wallet, Receipt, TrendingUp, Package, CalendarDays, AlertTriangle } from "lucide-react";
+import { getDashboardMetrics } from "@/lib/reports.functions";
+import { formatRWF } from "@/lib/format";
 
 export const Route = createFileRoute("/_authenticated/dashboard")({
+  ssr: false,
   head: () => ({ meta: [{ title: "Dashboard" }] }),
   component: DashboardPage,
 });
@@ -11,60 +17,111 @@ export const Route = createFileRoute("/_authenticated/dashboard")({
 function DashboardPage() {
   const { profile, roles } = useCurrentUser();
   const isOwner = hasRole(roles, "owner");
+  const fn = useServerFn(getDashboardMetrics);
+
+  const { data, isLoading } = useQuery({
+    queryKey: ["dashboard-metrics"],
+    queryFn: () => fn({ data: undefined as any }),
+    enabled: isOwner,
+    refetchInterval: 60_000,
+  });
+
+  if (!isOwner) {
+    return (
+      <Card>
+        <CardContent className="pt-6 text-sm text-muted-foreground">
+          You have cashier access. Use the POS to record sales.
+        </CardContent>
+      </Card>
+    );
+  }
 
   return (
     <div className="space-y-6">
       <div>
         <h1 className="text-2xl font-semibold">Welcome, {profile?.full_name || "Owner"}</h1>
         <p className="text-muted-foreground text-sm mt-1">
-          Phase 1 is live: authentication, roles, user management, and audit logs.
+          Live business overview. Metrics refresh every minute.
         </p>
       </div>
 
-      {!isOwner && (
-        <Card>
-          <CardContent className="pt-6 text-sm text-muted-foreground">
-            You have cashier access. Use the POS to record sales.
-          </CardContent>
-        </Card>
-      )}
-
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {[
-          { label: "Sales today", value: "RWF —", icon: Wallet },
-          { label: "Transactions", value: "—", icon: Receipt },
-          { label: "Profit (est.)", value: "RWF —", icon: TrendingUp },
-          { label: "Low stock", value: "—", icon: Package },
-        ].map((m) => {
-          const Icon = m.icon;
-          return (
-            <Card key={m.label}>
-              <CardHeader className="flex flex-row items-center justify-between pb-2">
-                <CardTitle className="text-sm font-medium text-muted-foreground">
-                  {m.label}
-                </CardTitle>
-                <Icon className="h-4 w-4 text-muted-foreground" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-2xl font-semibold">{m.value}</div>
-                <p className="text-xs text-muted-foreground mt-1">Available in Phase 2</p>
-              </CardContent>
-            </Card>
-          );
-        })}
+        <Metric icon={Wallet} label="Sales today" value={data ? formatRWF(data.salesToday) : "—"} loading={isLoading} />
+        <Metric icon={CalendarDays} label="Sales this week" value={data ? formatRWF(data.salesWeek) : "—"} loading={isLoading} />
+        <Metric icon={Receipt} label="Sales this month" value={data ? formatRWF(data.salesMonth) : "—"} loading={isLoading} />
+        <Metric icon={TrendingUp} label="Total revenue" value={data ? formatRWF(data.totalRevenue) : "—"} loading={isLoading} />
       </div>
 
-      <Card>
-        <CardHeader>
-          <CardTitle className="text-base">Coming next (Phase 2)</CardTitle>
-        </CardHeader>
-        <CardContent className="text-sm text-muted-foreground space-y-1">
-          <p>• Point of Sale (cart, payments, receipt printing)</p>
-          <p>• Product & category management</p>
-          <p>• Inventory tracking and low-stock alerts</p>
-          <p>• Expenses and profit reporting</p>
-        </CardContent>
-      </Card>
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <Metric icon={Wallet} label="Expenses (month)" value={data ? formatRWF(data.expensesMonth) : "—"} loading={isLoading} />
+        <Metric icon={TrendingUp} label="Gross profit (month)" value={data ? formatRWF(data.grossProfitMonth) : "—"} loading={isLoading} />
+        <Metric icon={TrendingUp} label="Net profit (month)" value={data ? formatRWF(data.netProfitMonth) : "—"} highlight loading={isLoading} />
+      </div>
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Top selling products (30d)</CardTitle></CardHeader>
+          <CardContent>
+            {!data?.topProducts.length ? (
+              <p className="text-sm text-muted-foreground py-4 text-center">No paid orders yet.</p>
+            ) : (
+              <div className="space-y-2">
+                {data.topProducts.map((p: any) => (
+                  <div key={p.id} className="flex items-center justify-between border-b pb-2 last:border-0">
+                    <div>
+                      <div className="font-medium text-sm">{p.name}</div>
+                      <div className="text-xs text-muted-foreground">{p.qty} sold</div>
+                    </div>
+                    <div className="text-sm font-medium">{formatRWF(p.revenue)}</div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4 text-orange-500" /> Low stock alerts
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!data?.lowStock.length ? (
+              <p className="text-sm text-muted-foreground py-4 text-center">All products are above their thresholds.</p>
+            ) : (
+              <div className="space-y-2">
+                {data.lowStock.map((p: any) => (
+                  <div key={p.id} className="flex items-center justify-between border-b pb-2 last:border-0">
+                    <div className="text-sm font-medium">{p.name}</div>
+                    <Badge variant="outline" className="bg-orange-500/15 text-orange-700 dark:text-orange-400 border-orange-500/30">
+                      {p.stock_quantity} left · min {p.low_stock_threshold}
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
     </div>
+  );
+}
+
+function Metric({
+  icon: Icon, label, value, highlight, loading,
+}: {
+  icon: any; label: string; value: string; highlight?: boolean; loading?: boolean;
+}) {
+  return (
+    <Card className={highlight ? "border-primary/40 bg-primary/5" : ""}>
+      <CardHeader className="flex flex-row items-center justify-between pb-2">
+        <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
+        <Icon className="h-4 w-4 text-muted-foreground" />
+      </CardHeader>
+      <CardContent>
+        <div className="text-2xl font-semibold">{loading ? "…" : value}</div>
+      </CardContent>
+    </Card>
   );
 }

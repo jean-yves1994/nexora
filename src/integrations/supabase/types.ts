@@ -56,6 +56,39 @@ export type Database = {
         }
         Relationships: []
       }
+      expenses: {
+        Row: {
+          amount: number
+          category: Database["public"]["Enums"]["expense_category"]
+          created_at: string
+          created_by: string | null
+          description: string | null
+          id: string
+          spent_on: string
+          updated_at: string
+        }
+        Insert: {
+          amount: number
+          category: Database["public"]["Enums"]["expense_category"]
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          spent_on?: string
+          updated_at?: string
+        }
+        Update: {
+          amount?: number
+          category?: Database["public"]["Enums"]["expense_category"]
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          id?: string
+          spent_on?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       inventory_transactions: {
         Row: {
           created_at: string
@@ -354,6 +387,13 @@ export type Database = {
     }
     Enums: {
       app_role: "owner" | "cashier"
+      expense_category:
+        | "rent"
+        | "salaries"
+        | "utilities"
+        | "stock_purchase"
+        | "transport"
+        | "other"
       inventory_txn_type: "stock_in" | "adjustment" | "sale"
       order_status: "unpaid" | "pending_payment" | "paid" | "cancelled"
       payment_method: "cash" | "mtn_momo" | "airtel_money" | "card"
@@ -485,6 +525,14 @@ export const Constants = {
   public: {
     Enums: {
       app_role: ["owner", "cashier"],
+      expense_category: [
+        "rent",
+        "salaries",
+        "utilities",
+        "stock_purchase",
+        "transport",
+        "other",
+      ],
       inventory_txn_type: ["stock_in", "adjustment", "sale"],
       order_status: ["unpaid", "pending_payment", "paid", "cancelled"],
       payment_method: ["cash", "mtn_momo", "airtel_money", "card"],

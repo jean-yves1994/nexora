@@ -190,3 +190,97 @@ export function printBarTicket(order: PrintableOrder) {
   `;
   openPrintWindow(`Bar Ticket ${order.order_number}`, html);
 }
+
+// ============= THERMAL (80mm) RECEIPT =============
+function thermalStyles() {
+  return `
+    @page { size: 80mm auto; margin: 0; }
+    * { box-sizing: border-box; }
+    body { font-family: 'Courier New', monospace; color: #000; padding: 4mm; width: 80mm; font-size: 12px; }
+    h2, h3 { margin: 0; }
+    .center { text-align: center; }
+    .right { text-align: right; }
+    .row { display: flex; justify-content: space-between; }
+    .hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    td { padding: 2px 0; vertical-align: top; }
+    .total { font-weight: bold; font-size: 14px; border-top: 1px solid #000; padding-top: 4px; }
+    .status { display: inline-block; padding: 2px 6px; border: 1px solid #000; font-weight: bold; }
+    @media print { body { padding: 2mm; } .no-print { display: none; } }
+  `;
+}
+
+function openThermalWindow(title: string, body: string) {
+  const w = window.open("", "_blank", "width=380,height=700");
+  if (!w) return;
+  w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${title}</title>
+<style>${thermalStyles()}</style></head><body>${body}
+<script>window.onload=function(){setTimeout(function(){window.print();},200);};window.onafterprint=function(){window.close();};</script>
+</body></html>`);
+  w.document.close();
+}
+
+export function printThermalReceipt(order: PrintableOrder) {
+  const statusLabel =
+    order.status === "unpaid" ? "NOT PAID" :
+    order.status === "paid" ? "PAID" :
+    order.status === "pending_payment" ? "PENDING" :
+    order.status === "cancelled" ? "CANCELLED" : order.status;
+
+  const itemRows = order.items.map((it) => `
+    <tr><td colspan="2">${escapeHtml(it.product_name)}</td></tr>
+    <tr>
+      <td>&nbsp;&nbsp;${it.quantity} × ${formatRWF(it.unit_price)}</td>
+      <td class="right">${formatRWF(it.line_total)}</td>
+    </tr>
+  `).join("");
+
+  const payInfo = order.status === "paid" ? `
+    <hr class="hr" />
+    <div>Method: ${escapeHtml(PAYMENT_LABELS[order.payment_method ?? ""] ?? order.payment_method ?? "—")}</div>
+    ${order.paid_at ? `<div>Paid: ${formatDate(order.paid_at)}</div>` : ""}
+    ${order.payment_reference ? `<div>Ref: ${escapeHtml(order.payment_reference)}</div>` : ""}
+  ` : "";
+
+  const html = `
+    <div class="center">
+      <h3>${BUSINESS_NAME}</h3>
+      <div>${BUSINESS_LOCATION}</div>
+    </div>
+    <hr class="hr" />
+    <div><strong>Order:</strong> ${escapeHtml(order.order_number)}</div>
+    <div>${formatDate(order.created_at)}</div>
+    ${order.customer_name ? `<div>Cust: ${escapeHtml(order.customer_name)}</div>` : ""}
+    <div class="center" style="margin:4px 0;"><span class="status">${statusLabel}</span></div>
+    <hr class="hr" />
+    <table><tbody>${itemRows}</tbody></table>
+    <hr class="hr" />
+    <div class="row total"><span>TOTAL</span><span>${formatRWF(order.total_amount)}</span></div>
+    ${payInfo}
+    ${order.notes ? `<hr class="hr" /><div>${escapeHtml(order.notes)}</div>` : ""}
+    <hr class="hr" />
+    <div class="center">Murakoze cyane</div>
+    <div class="center">Thank you</div>
+  `;
+  openThermalWindow(`Receipt ${order.order_number}`, html);
+}
+
+export function printThermalBarTicket(order: PrintableOrder) {
+  const itemRows = order.items.map((it) => `
+    <tr>
+      <td style="font-size:14px;font-weight:bold;">${escapeHtml(it.product_name)}</td>
+      <td class="right" style="font-size:16px;font-weight:bold;">× ${it.quantity}</td>
+    </tr>
+  `).join("");
+  const html = `
+    <div class="center"><h3>BAR TICKET</h3>
+      <div><strong>${escapeHtml(order.order_number)}</strong></div>
+      <div>${formatDate(order.created_at)}</div>
+      ${order.customer_name ? `<div><strong>${escapeHtml(order.customer_name)}</strong></div>` : ""}
+    </div>
+    <hr class="hr" />
+    <table><tbody>${itemRows}</tbody></table>
+    ${order.notes ? `<hr class="hr" /><div>${escapeHtml(order.notes)}</div>` : ""}
+  `;
+  openThermalWindow(`Bar ${order.order_number}`, html);
+}

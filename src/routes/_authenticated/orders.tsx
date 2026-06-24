@@ -21,7 +21,10 @@ import {
 import { formatRWF } from "@/lib/format";
 import { cancelOrder } from "@/lib/orders.functions";
 import { markOrderPaid } from "@/lib/payments.functions";
-import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
+import {
+  printCustomerBill, printBarTicket, printThermalReceipt, printThermalBarTicket,
+  type PrintableOrder,
+} from "@/lib/printing";
 
 export const Route = createFileRoute("/_authenticated/orders")({
   head: () => ({ meta: [{ title: "Orders" }] }),
@@ -117,7 +120,7 @@ function OrdersPage() {
     return (data ?? []) as any;
   }
 
-  async function reprint(order: OrderRow, kind: "bill" | "bar") {
+  async function reprint(order: OrderRow, kind: "bill" | "bar" | "thermal" | "thermal-bar") {
     const items = await fetchItems(order.id);
     const printable: PrintableOrder = {
       order_number: order.order_number,
@@ -131,7 +134,9 @@ function OrdersPage() {
       paid_at: order.paid_at ?? null,
     };
     if (kind === "bill") printCustomerBill(printable);
-    else printBarTicket(printable);
+    else if (kind === "bar") printBarTicket(printable);
+    else if (kind === "thermal") printThermalReceipt(printable);
+    else printThermalBarTicket(printable);
   }
 
   function openPay(order: OrderRow) {
@@ -276,16 +281,24 @@ function OrdersPage() {
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => reprint(o, "bill")}
-                          title="Reprint customer bill"
+                          onClick={() => reprint(o, "thermal")}
+                          title="Thermal receipt (80mm)"
                         >
                           <Printer className="h-4 w-4" />
                         </Button>
                         <Button
                           size="sm"
                           variant="ghost"
-                          onClick={() => reprint(o, "bar")}
-                          title="Print bar ticket"
+                          onClick={() => reprint(o, "bill")}
+                          title="A4 customer bill"
+                        >
+                          A4
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => reprint(o, "thermal-bar")}
+                          title="Bar ticket"
                         >
                           Bar
                         </Button>

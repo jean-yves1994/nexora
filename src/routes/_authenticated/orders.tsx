@@ -165,7 +165,7 @@ function OrdersPage() {
       });
       toast.success(`${payTarget.order_number} paid`);
       const items = await fetchItems(payTarget.id);
-      printCustomerBill({
+      printThermalReceipt({
         order_number: payTarget.order_number,
         status: "paid",
         customer_name: payTarget.customer_name,

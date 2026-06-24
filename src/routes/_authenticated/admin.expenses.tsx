@@ -21,8 +21,9 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { formatRWF } from "@/lib/format";
 import {
-  createExpense, updateExpense, deleteExpense, listExpenses,
+  createExpense, updateExpense, deleteExpense,
 } from "@/lib/expenses.functions";
+import { listExpenses } from "@/lib/reports.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/expenses")({
   ssr: false,

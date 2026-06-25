@@ -42,16 +42,25 @@ function AuthPage() {
   }
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-muted/30 px-4">
-      <div className="w-full max-w-md">
+    <div className="relative min-h-screen flex items-center justify-center px-4 overflow-hidden">
+      {/* Background image with reduced opacity */}
+      <div
+        className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-40"
+        style={{ backgroundImage: `url(${bgAsset.url})` }}
+        aria-hidden="true"
+      />
+      {/* Dark overlay to keep the form readable */}
+      <div className="absolute inset-0 bg-black/50" aria-hidden="true" />
+
+      <div className="relative z-10 w-full max-w-md">
         <div className="flex items-center justify-center gap-2 mb-6">
           <Beer className="h-8 w-8 text-primary" />
           <div>
-            <div className="text-xl font-semibold">Nexora</div>
-            <div className="text-sm text-muted-foreground">Management System</div>
+            <div className="text-xl font-semibold text-white">Nexora</div>
+            <div className="text-sm text-white/70">Management System</div>
           </div>
         </div>
-        <Card>
+        <Card className="bg-card/95 backdrop-blur-sm shadow-2xl border-white/10">
           <CardHeader>
             <CardTitle>Sign in</CardTitle>
             <CardDescription>

@@ -51,6 +51,15 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-tile-sales: var(--tile-sales);
+  --color-tile-week: var(--tile-week);
+  --color-tile-month: var(--tile-month);
+  --color-tile-revenue: var(--tile-revenue);
+  --color-tile-expenses: var(--tile-expenses);
+  --color-tile-gross: var(--tile-gross);
+  --color-tile-net: var(--tile-net);
+  --color-tile-inventory: var(--tile-inventory);
+  --color-tile-foreground: var(--tile-foreground);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
   --color-sidebar-primary: var(--sidebar-primary);

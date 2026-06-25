@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Beer } from "lucide-react";
 import { toast } from "sonner";
+import bgAsset from "@/assets/bg-black.png.asset.json";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,

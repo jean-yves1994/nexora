@@ -98,14 +98,32 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
       .sort((a, b) => b.qty - a.qty)
       .slice(0, 5);
 
-    // Low stock
-    const { data: lowStock } = await supabase
+    // Low stock and inventory summary
+    const { data: products } = await supabase
       .from("products")
-      .select("id, name, stock_quantity, low_stock_threshold")
-      .eq("is_active", true);
-    const lowStockList = (lowStock ?? [])
-      .filter((p: any) => Number(p.stock_quantity) <= Number(p.low_stock_threshold))
+      .select("id, name, stock_quantity, low_stock_threshold, is_active, category:category_id(name)")
+      .eq("is_active", true)
+      .order("name");
+    const activeProducts = (products ?? []) as any[];
+    const lowStockList = activeProducts
+      .filter((p) => Number(p.stock_quantity) <= Number(p.low_stock_threshold))
       .slice(0, 20);
+    const inventorySummary = {
+      totalProducts: activeProducts.length,
+      totalStock: activeProducts.reduce((s, p) => s + Number(p.stock_quantity), 0),
+      lowStockCount: lowStockList.length,
+    };
+    const inventoryList = activeProducts
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        stock_quantity: Number(p.stock_quantity),
+        low_stock_threshold: Number(p.low_stock_threshold),
+        category: p.category?.name ?? "",
+        is_low: Number(p.stock_quantity) <= Number(p.low_stock_threshold),
+      }))
+      .sort((a, b) => b.stock_quantity - a.stock_quantity)
+      .slice(0, 10);
 
     return {
       salesToday, salesWeek, salesMonth,
@@ -114,6 +132,8 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
       grossProfitMonth, netProfitMonth,
       topProducts,
       lowStock: lowStockList,
+      inventorySummary,
+      inventoryList,
     };
   });
 

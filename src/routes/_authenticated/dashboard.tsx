@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { useCurrentUser, hasRole } from "@/hooks/useCurrentUser";
-import { Wallet, Receipt, TrendingUp, Package, CalendarDays, AlertTriangle } from "lucide-react";
+import { Wallet, Receipt, TrendingUp, Package, CalendarDays, AlertTriangle, Boxes, ArrowRight } from "lucide-react";
 import { getDashboardMetrics } from "@/lib/reports.functions";
 import { formatRWF } from "@/lib/format";
 

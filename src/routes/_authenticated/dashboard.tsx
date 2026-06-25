@@ -60,7 +60,7 @@ function DashboardPage() {
       </div>
 
 
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div className="grid gap-4 lg:grid-cols-3">
         <Card>
           <CardHeader><CardTitle className="text-base">Top selling products (30d)</CardTitle></CardHeader>
           <CardContent>
@@ -79,6 +79,38 @@ function DashboardPage() {
                 ))}
               </div>
             )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-base flex items-center gap-2">
+              <Boxes className="h-4 w-4 text-tile-inventory" /> Stock levels
+            </CardTitle>
+          </CardHeader>
+          <CardContent>
+            {!data?.inventoryList.length ? (
+              <p className="text-sm text-muted-foreground py-4 text-center">No products in inventory.</p>
+            ) : (
+              <div className="space-y-2">
+                {data.inventoryList.map((p: any) => (
+                  <div key={p.id} className="flex items-center justify-between border-b pb-2 last:border-0">
+                    <div>
+                      <div className="font-medium text-sm">{p.name}</div>
+                      <div className="text-xs text-muted-foreground">{p.category}</div>
+                    </div>
+                    <Badge variant="outline" className={p.is_low ? "bg-red-500/15 text-red-700 dark:text-red-400 border-red-500/30" : "bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/30"}>
+                      {p.stock_quantity} left
+                    </Badge>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="mt-4 text-right">
+              <Link to="/admin/products" className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline">
+                Manage products <ArrowRight className="h-3 w-3" />
+              </Link>
+            </div>
           </CardContent>
         </Card>
 
@@ -111,15 +143,16 @@ function DashboardPage() {
 }
 
 function Metric({
-  icon: Icon, label, value, highlight, loading,
+  icon: Icon, label, value, color, highlight, loading,
 }: {
-  icon: any; label: string; value: string; highlight?: boolean; loading?: boolean;
+  icon: any; label: string; value: string; color: string; highlight?: boolean; loading?: boolean;
 }) {
+  const colorClass = color ? `bg-${color}/10 text-${color} border-${color}/30` : "";
   return (
-    <Card className={highlight ? "border-primary/40 bg-primary/5" : ""}>
+    <Card className={highlight ? `border-tile-net/40 bg-tile-net/10 ${colorClass ? colorClass.replace(/border-[^ ]+/, "border-tile-net/40") : ""}` : colorClass}>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-        <Icon className="h-4 w-4 text-muted-foreground" />
+        <Icon className={`h-4 w-4 ${color ? `text-${color}` : "text-muted-foreground"}`} />
       </CardHeader>
       <CardContent>
         <div className="text-2xl font-semibold">{loading ? "…" : value}</div>

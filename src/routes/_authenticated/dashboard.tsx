@@ -56,7 +56,7 @@ function DashboardPage() {
         <Metric icon={Package} label="Total stock items" value={data ? data.inventorySummary.totalStock.toLocaleString() : "—"} color="tile-inventory" loading={isLoading} />
         <Metric icon={Wallet} label="Expenses (month)" value={data ? formatRWF(data.expensesMonth) : "—"} color="tile-expenses" loading={isLoading} />
         <Metric icon={TrendingUp} label="Gross profit (month)" value={data ? formatRWF(data.grossProfitMonth) : "—"} color="tile-gross" loading={isLoading} />
-        <Metric icon={TrendingUp} label="Net profit (month)" value={data ? formatRWF(data.netProfitMonth) : "—"} color="tile-net" highlight loading={isLoading} />
+        <Metric icon={TrendingUp} label="Net profit (month)" value={data ? formatRWF(data.netProfitMonth) : "—"} color="tile-net" prominent loading={isLoading} />
       </div>
 
 

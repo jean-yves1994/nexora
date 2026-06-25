@@ -143,16 +143,26 @@ function DashboardPage() {
 }
 
 function Metric({
-  icon: Icon, label, value, color, highlight, loading,
+  icon: Icon, label, value, color, prominent, loading,
 }: {
-  icon: any; label: string; value: string; color: string; highlight?: boolean; loading?: boolean;
+  icon: any; label: string; value: string; color: string; prominent?: boolean; loading?: boolean;
 }) {
-  const colorClass = color ? `bg-${color}/10 text-${color} border-${color}/30` : "";
+  const map: Record<string, { wrapper: string; icon: string }> = {
+    "tile-sales": { wrapper: "bg-tile-sales/10 border-tile-sales/30", icon: "text-tile-sales" },
+    "tile-week": { wrapper: "bg-tile-week/10 border-tile-week/30", icon: "text-tile-week" },
+    "tile-month": { wrapper: "bg-tile-month/10 border-tile-month/30", icon: "text-tile-month" },
+    "tile-revenue": { wrapper: "bg-tile-revenue/10 border-tile-revenue/30", icon: "text-tile-revenue" },
+    "tile-expenses": { wrapper: "bg-tile-expenses/10 border-tile-expenses/30", icon: "text-tile-expenses" },
+    "tile-gross": { wrapper: "bg-tile-gross/10 border-tile-gross/30", icon: "text-tile-gross" },
+    "tile-net": { wrapper: "bg-tile-net/10 border-tile-net/30", icon: "text-tile-net" },
+    "tile-inventory": { wrapper: "bg-tile-inventory/10 border-tile-inventory/30", icon: "text-tile-inventory" },
+  };
+  const style = map[color] ?? map["tile-sales"];
   return (
-    <Card className={highlight ? `border-tile-net/40 bg-tile-net/10 ${colorClass ? colorClass.replace(/border-[^ ]+/, "border-tile-net/40") : ""}` : colorClass}>
+    <Card className={`${style.wrapper} ${prominent ? "border-2 border-tile-net/50" : ""}`}>
       <CardHeader className="flex flex-row items-center justify-between pb-2">
         <CardTitle className="text-sm font-medium text-muted-foreground">{label}</CardTitle>
-        <Icon className={`h-4 w-4 ${color ? `text-${color}` : "text-muted-foreground"}`} />
+        <Icon className={`h-4 w-4 ${style.icon}`} />
       </CardHeader>
       <CardContent>
         <div className="text-2xl font-semibold">{loading ? "…" : value}</div>

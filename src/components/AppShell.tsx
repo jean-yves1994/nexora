@@ -72,8 +72,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="h-16 flex items-center gap-2 px-5 border-b border-border">
           <Beer className="h-6 w-6 text-primary" />
           <div className="leading-tight">
-            <div className="font-semibold">Kigali Bar</div>
-            <div className="text-xs text-muted-foreground">Management</div>
+            <div className="font-semibold">Nexora</div>
+            <div className="text-xs text-muted-foreground">Management System</div>
           </div>
         </div>
         <nav className="flex-1 p-3 space-y-1">

@@ -46,17 +46,19 @@ function DashboardPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        <Metric icon={Wallet} label="Sales today" value={data ? formatRWF(data.salesToday) : "—"} loading={isLoading} />
-        <Metric icon={CalendarDays} label="Sales this week" value={data ? formatRWF(data.salesWeek) : "—"} loading={isLoading} />
-        <Metric icon={Receipt} label="Sales this month" value={data ? formatRWF(data.salesMonth) : "—"} loading={isLoading} />
-        <Metric icon={TrendingUp} label="Total revenue" value={data ? formatRWF(data.totalRevenue) : "—"} loading={isLoading} />
+        <Metric icon={Wallet} label="Sales today" value={data ? formatRWF(data.salesToday) : "—"} color="tile-sales" loading={isLoading} />
+        <Metric icon={CalendarDays} label="Sales this week" value={data ? formatRWF(data.salesWeek) : "—"} color="tile-week" loading={isLoading} />
+        <Metric icon={Receipt} label="Sales this month" value={data ? formatRWF(data.salesMonth) : "—"} color="tile-month" loading={isLoading} />
+        <Metric icon={TrendingUp} label="Total revenue" value={data ? formatRWF(data.totalRevenue) : "—"} color="tile-revenue" loading={isLoading} />
       </div>
 
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Metric icon={Wallet} label="Expenses (month)" value={data ? formatRWF(data.expensesMonth) : "—"} loading={isLoading} />
-        <Metric icon={TrendingUp} label="Gross profit (month)" value={data ? formatRWF(data.grossProfitMonth) : "—"} loading={isLoading} />
-        <Metric icon={TrendingUp} label="Net profit (month)" value={data ? formatRWF(data.netProfitMonth) : "—"} highlight loading={isLoading} />
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Metric icon={Package} label="Total stock items" value={data ? data.inventorySummary.totalStock.toLocaleString() : "—"} color="tile-inventory" loading={isLoading} />
+        <Metric icon={Wallet} label="Expenses (month)" value={data ? formatRWF(data.expensesMonth) : "—"} color="tile-expenses" loading={isLoading} />
+        <Metric icon={TrendingUp} label="Gross profit (month)" value={data ? formatRWF(data.grossProfitMonth) : "—"} color="tile-gross" loading={isLoading} />
+        <Metric icon={TrendingUp} label="Net profit (month)" value={data ? formatRWF(data.netProfitMonth) : "—"} color="tile-net" highlight loading={isLoading} />
       </div>
+
 
       <div className="grid gap-4 lg:grid-cols-2">
         <Card>

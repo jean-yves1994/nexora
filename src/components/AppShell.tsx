@@ -72,8 +72,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="h-16 flex items-center gap-2 px-5 border-b border-border">
           <Beer className="h-6 w-6 text-primary" />
           <div className="leading-tight">
-            <div className="font-semibold">Kigali Bar</div>
-            <div className="text-xs text-muted-foreground">Management</div>
+            <div className="font-semibold">Nexora</div>
+            <div className="text-xs text-muted-foreground">Management System</div>
           </div>
         </div>
         <nav className="flex-1 p-3 space-y-1">
@@ -127,7 +127,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           <Button variant="ghost" size="icon" onClick={() => setOpen(true)}>
             <Menu className="h-5 w-5" />
           </Button>
-          <div className="ml-3 font-semibold">Kigali Bar</div>
+          <div className="ml-3 font-semibold">Nexora</div>
         </header>
         <main className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto">{children}</main>
       </div>

@@ -31,7 +31,8 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
     await assertOwner(supabase, userId);
 
     const now = new Date();
-    const startOfDay = new Date(now); startOfDay.setHours(0, 0, 0, 0);
+    const startOfDay = new Date(now);
+    startOfDay.setHours(0, 0, 0, 0);
     const startOfWeek = new Date(startOfDay);
     startOfWeek.setDate(startOfWeek.getDate() - ((startOfWeek.getDay() + 6) % 7)); // Monday
     const startOfMonth = new Date(now.getFullYear(), now.getMonth(), 1);
@@ -62,7 +63,9 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
 
     // Total revenue (all time, paid)
     const { data: revRows } = await supabase
-      .from("orders").select("total_amount").eq("status", "paid");
+      .from("orders")
+      .select("total_amount")
+      .eq("status", "paid");
     const totalRevenue = (revRows ?? []).reduce((s: number, r: any) => s + Number(r.total_amount), 0);
 
     // COGS-based profit estimation for current month
@@ -70,7 +73,8 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
       .from("order_items")
       .select("quantity, unit_price, line_total, product:product_id(cost_price), order:order_id(status, paid_at)")
       .gte("created_at", startOfMonth.toISOString());
-    let revenueMonth = 0, costMonth = 0;
+    let revenueMonth = 0,
+      costMonth = 0;
     for (const it of (monthItems ?? []) as any[]) {
       if (it.order?.status !== "paid") continue;
       revenueMonth += Number(it.line_total);
@@ -80,7 +84,8 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
     const netProfitMonth = grossProfitMonth - expensesMonth;
 
     // Top selling products (last 30 days)
-    const last30 = new Date(now); last30.setDate(last30.getDate() - 30);
+    const last30 = new Date(now);
+    last30.setDate(last30.getDate() - 30);
     const { data: topItems } = await supabase
       .from("order_items")
       .select("product_id, product_name, quantity, line_total, order:order_id(status, paid_at)")
@@ -126,10 +131,13 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
       .slice(0, 10);
 
     return {
-      salesToday, salesWeek, salesMonth,
+      salesToday,
+      salesWeek,
+      salesMonth,
       totalRevenue,
       expensesMonth,
-      grossProfitMonth, netProfitMonth,
+      grossProfitMonth,
+      netProfitMonth,
       topProducts,
       lowStock: lowStockList,
       inventorySummary,
@@ -139,7 +147,7 @@ export const getDashboardMetrics = createServerFn({ method: "GET" })
 
 export const getSalesReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => Range.parse(input))
+  .validator((input: unknown) => Range.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertOwner(supabase, userId);
@@ -165,7 +173,7 @@ export const getSalesReport = createServerFn({ method: "POST" })
 
 export const getExpenseReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => Range.parse(input))
+  .validator((input: unknown) => Range.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertOwner(supabase, userId);
@@ -186,7 +194,7 @@ export const getExpenseReport = createServerFn({ method: "POST" })
 
 export const getProfitReport = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => Range.parse(input))
+  .validator((input: unknown) => Range.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertOwner(supabase, userId);
@@ -198,14 +206,18 @@ export const getProfitReport = createServerFn({ method: "POST" })
       .gte("created_at", fromIso)
       .lte("created_at", toIso);
 
-    let revenue = 0, cost = 0;
+    let revenue = 0,
+      cost = 0;
     for (const it of (items ?? []) as any[]) {
       if (it.order?.status !== "paid") continue;
       revenue += Number(it.line_total);
       cost += Number(it.product?.cost_price ?? 0) * Number(it.quantity);
     }
     const { data: exp } = await supabase
-      .from("expenses").select("amount").gte("spent_on", data.from).lte("spent_on", data.to);
+      .from("expenses")
+      .select("amount")
+      .gte("spent_on", data.from)
+      .lte("spent_on", data.to);
     const expenses = (exp ?? []).reduce((s: number, r: any) => s + Number(r.amount), 0);
     const grossProfit = revenue - cost;
     const netProfit = grossProfit - expenses;

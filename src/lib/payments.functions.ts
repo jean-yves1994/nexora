@@ -6,7 +6,7 @@ const PaymentMethod = z.enum(["cash", "mtn_momo", "airtel_money", "card"]);
 
 export const markOrderPaid = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         order_id: z.string().uuid(),

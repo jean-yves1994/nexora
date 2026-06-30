@@ -27,7 +27,7 @@ const PAYMENT_LABELS: Record<string, string> = {
   card: "Card",
 };
 
-const BUSINESS_NAME = "Kigali Bar & Restaurant";
+const BUSINESS_NAME = "Velvet Lounge Bar & Grill";
 const BUSINESS_LOCATION = "Kigali, Rwanda";
 
 function baseStyles() {
@@ -191,27 +191,27 @@ export function printBarTicket(order: PrintableOrder) {
   openPrintWindow(`Bar Ticket ${order.order_number}`, html);
 }
 
-// ============= THERMAL (80mm) RECEIPT =============
+// ============= THERMAL (58mm) RECEIPT =============
 function thermalStyles() {
   return `
-    @page { size: 80mm auto; margin: 0; }
+    @page { size: 58mm auto; margin: 0; }
     * { box-sizing: border-box; }
-    body { font-family: 'Courier New', monospace; color: #000; padding: 4mm; width: 80mm; font-size: 12px; }
+    body { font-family: 'Courier New', monospace; color: #000; padding: 2mm; width: 58mm; max-width: 58mm; font-size: 11px; line-height: 1.2; }
     h2, h3 { margin: 0; }
     .center { text-align: center; }
     .right { text-align: right; }
     .row { display: flex; justify-content: space-between; }
     .hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 12px; }
-    td { padding: 2px 0; vertical-align: top; }
-    .total { font-weight: bold; font-size: 14px; border-top: 1px solid #000; padding-top: 4px; }
+    table { width: 100%; border-collapse: collapse; font-size: 11px; }
+    td { padding: 1px 0; vertical-align: top; }
+    .total { font-weight: bold; font-size: 13px; border-top: 1px solid #000; padding-top: 4px; }
     .status { display: inline-block; padding: 2px 6px; border: 1px solid #000; font-weight: bold; }
-    @media print { body { padding: 2mm; } .no-print { display: none; } }
+    @media print { body { padding: 1mm; } .no-print { display: none; } }
   `;
 }
 
 function openThermalWindow(title: string, body: string) {
-  const w = window.open("", "_blank", "width=380,height=700");
+  const w = window.open("", "_blank", "width=320,height=700");
   if (!w) return;
   w.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"/><title>${title}</title>
 <style>${thermalStyles()}</style></head><body>${body}

@@ -27,6 +27,8 @@ export const Route = createFileRoute("/_authenticated/admin/reports")({
   component: ReportsPage,
 });
 
+const BUSINESS_NAME = "Velvet Lounge Bar & Grill";
+
 function todayISO() { return new Date().toISOString().slice(0, 10); }
 function firstOfMonthISO() {
   const d = new Date(); d.setDate(1);
@@ -79,7 +81,7 @@ function ReportsPage() {
   }
 
   function header(title: string, sub: string) {
-    return `<h1>${escapeHtml(title)}</h1><div class="muted">${escapeHtml(sub)}</div>`;
+    return `<div><strong>${escapeHtml(BUSINESS_NAME)}</strong></div><h1>${escapeHtml(title)}</h1><div class="muted">${escapeHtml(sub)}</div>`;
   }
 
   function printSales() {

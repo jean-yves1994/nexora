@@ -282,7 +282,7 @@ function OrdersPage() {
                           size="sm"
                           variant="ghost"
                           onClick={() => reprint(o, "thermal")}
-                          title="Thermal receipt (80mm)"
+                          title="Thermal receipt (58mm)"
                         >
                           <Printer className="h-4 w-4" />
                         </Button>

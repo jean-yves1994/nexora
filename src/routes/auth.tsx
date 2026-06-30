@@ -7,7 +7,7 @@ import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Beer } from "lucide-react";
 import { toast } from "sonner";
-import bgAsset from "@/assets/bg-black.png.asset.json";
+import bgImage from "@/assets/bg-black.png";
 
 export const Route = createFileRoute("/auth")({
   ssr: false,
@@ -43,14 +43,11 @@ function AuthPage() {
 
   return (
     <div className="relative min-h-screen flex items-center justify-center px-4 overflow-hidden">
-      {/* Background image with reduced opacity */}
-      <div
-        className="absolute inset-0 bg-cover bg-center bg-no-repeat opacity-40"
-        style={{ backgroundImage: `url(${bgAsset.url})` }}
-        aria-hidden="true"
-      />
-      {/* Dark overlay to keep the form readable */}
-      <div className="absolute inset-0 bg-black/50" aria-hidden="true" />
+      {/* Background image for the sign-in screen */}
+      <div className="absolute inset-0 overflow-hidden" aria-hidden="true">
+        <img src={bgImage} alt="" className="h-full w-full object-cover opacity-70" />
+        <div className="absolute inset-0 bg-gradient-to-br from-black/10 via-transparent to-black/70" />
+      </div>
 
       <div className="relative z-10 w-full max-w-md">
         <div className="flex items-center justify-center gap-2 mb-6">

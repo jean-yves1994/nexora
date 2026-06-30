@@ -34,7 +34,7 @@ const ProductInput = z.object({
 
 export const createProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => ProductInput.parse(input))
+  .validator((input: unknown) => ProductInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertOwner(supabase, userId);
@@ -63,7 +63,7 @@ export const createProduct = createServerFn({ method: "POST" })
 
 export const updateProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     ProductInput.extend({ id: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -93,7 +93,7 @@ export const updateProduct = createServerFn({ method: "POST" })
 
 export const deleteProduct = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z.object({ id: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -109,7 +109,7 @@ export const deleteProduct = createServerFn({ method: "POST" })
 
 export const recordStockIn = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         product_id: z.string().uuid(),
@@ -142,7 +142,7 @@ export const recordStockIn = createServerFn({ method: "POST" })
 
 export const recordAdjustment = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     z
       .object({
         product_id: z.string().uuid(),

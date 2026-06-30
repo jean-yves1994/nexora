@@ -28,7 +28,7 @@ const ExpenseInput = z.object({
 
 export const createExpense = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => ExpenseInput.parse(input))
+  .validator((input: unknown) => ExpenseInput.parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertOwner(supabase, userId);
@@ -54,7 +54,7 @@ export const createExpense = createServerFn({ method: "POST" })
 
 export const updateExpense = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) =>
+  .validator((input: unknown) =>
     ExpenseInput.extend({ id: z.string().uuid() }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -76,7 +76,7 @@ export const updateExpense = createServerFn({ method: "POST" })
 
 export const deleteExpense = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
+  .validator((input: unknown) => z.object({ id: z.string().uuid() }).parse(input))
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
     await assertOwner(supabase, userId);

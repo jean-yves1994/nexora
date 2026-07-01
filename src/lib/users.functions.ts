@@ -3,6 +3,16 @@ import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 
 const RoleEnum = z.enum(["owner", "cashier"]);
+const strongPasswordSchema = z
+  .string()
+  .min(8)
+  .max(72)
+  .refine(
+    (value) => /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/.test(value),
+    {
+      message: "Password must be at least 8 characters and include uppercase, lowercase, number, and symbol",
+    },
+  );
 
 async function assertOwner(supabase: any, userId: string) {
   const { data, error } = await supabase
@@ -32,24 +42,29 @@ export const listUsers = createServerFn({ method: "GET" })
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
-    const { data: profiles, error: pErr } = await supabaseAdmin
+    const { data: profiles, error: pErr } = await supabase
       .from("profiles")
       .select("id, full_name, username, is_active, created_at")
       .order("created_at", { ascending: false });
     if (pErr) throw new Error(pErr.message);
 
-    const { data: roles, error: rErr } = await supabaseAdmin
+    const { data: roles, error: rErr } = await supabase
       .from("user_roles")
       .select("user_id, role");
     if (rErr) throw new Error(rErr.message);
 
-    const { data: authList, error: aErr } = await supabaseAdmin.auth.admin.listUsers({
-      page: 1,
-      perPage: 1000,
-    });
-    if (aErr) throw new Error(aErr.message);
-
-    const emailById = new Map(authList.users.map((u: any) => [u.id, u.email ?? ""]));
+    let emailById = new Map<string, string>();
+    try {
+      const { data: authList, error: aErr } = await supabaseAdmin.auth.admin.listUsers({
+        page: 1,
+        perPage: 1000,
+      });
+      if (!aErr && authList) {
+        emailById = new Map(authList.users.map((u: any) => [u.id, u.email ?? ""]));
+      }
+    } catch {
+      // Fall back to empty emails if the service-role client is not configured.
+    }
     const rolesById = new Map<string, string[]>();
     for (const r of roles ?? []) {
       const arr = rolesById.get(r.user_id) ?? [];
@@ -74,7 +89,7 @@ export const createUser = createServerFn({ method: "POST" })
     z
       .object({
         email: z.string().trim().email(),
-        password: z.string().min(8).max(72),
+        password: strongPasswordSchema,
         full_name: z.string().trim().min(1).max(100),
         username: z.string().trim().min(1).max(50),
         role: RoleEnum,
@@ -184,7 +199,7 @@ export const setUserActive = createServerFn({ method: "POST" })
 export const changeMyPassword = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .validator((input: unknown) =>
-    z.object({ new_password: z.string().min(8).max(72) }).parse(input),
+    z.object({ new_password: strongPasswordSchema }).parse(input),
   )
   .handler(async ({ data, context }) => {
     const { supabase, userId } = context;
@@ -194,6 +209,32 @@ export const changeMyPassword = createServerFn({ method: "POST" })
     });
     if (error) throw new Error(error.message);
     await writeAudit(supabase, userId, "password.change", {});
+    return { ok: true };
+  });
+
+export const resetUserPassword = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .validator((input: unknown) =>
+    z.object({ id: z.string().uuid(), password: strongPasswordSchema }).parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+    await assertOwner(supabase, userId);
+
+    if (data.id === userId) {
+      throw new Error("You cannot change your own password from here");
+    }
+
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    const { error } = await supabaseAdmin.auth.admin.updateUserById(data.id, {
+      password: data.password,
+    });
+    if (error) throw new Error(error.message);
+
+    await writeAudit(supabase, userId, "user.password.set", {
+      target_user_id: data.id,
+    });
+
     return { ok: true };
   });
 

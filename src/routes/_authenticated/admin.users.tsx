@@ -7,6 +7,7 @@ import {
   createUser,
   updateUser,
   setUserActive,
+  resetUserPassword,
 } from "@/lib/users.functions";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -38,7 +39,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { Plus, Pencil } from "lucide-react";
+import { Plus, Pencil, KeyRound, Eye, EyeOff } from "lucide-react";
 import { toast } from "sonner";
 
 export const Route = createFileRoute("/_authenticated/admin/users")({
@@ -58,6 +59,12 @@ export const Route = createFileRoute("/_authenticated/admin/users")({
   component: UsersPage,
 });
 
+const STRONG_PASSWORD_REGEX = /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,72}$/;
+
+function isStrongPassword(value: string) {
+  return STRONG_PASSWORD_REGEX.test(value);
+}
+
 type Row = {
   id: string;
   full_name: string;
@@ -73,6 +80,7 @@ function UsersPage() {
   const create = useServerFn(createUser);
   const update = useServerFn(updateUser);
   const toggle = useServerFn(setUserActive);
+  const resetPassword = useServerFn(resetUserPassword);
   const qc = useQueryClient();
 
   const { data, isLoading } = useQuery({
@@ -106,8 +114,23 @@ function UsersPage() {
     onError: (e: any) => toast.error(e.message ?? "Failed"),
   });
 
+  const resetPasswordMut = useMutation({
+    mutationFn: (input: any) => resetPassword({ data: input }),
+    onSuccess: () => {
+      toast.success("Password updated");
+      qc.invalidateQueries({ queryKey: ["admin", "users"] });
+    },
+    onError: (e: any) => toast.error(e.message ?? "Failed"),
+  });
+
   const [createOpen, setCreateOpen] = useState(false);
   const [editRow, setEditRow] = useState<Row | null>(null);
+  const [resetRow, setResetRow] = useState<Row | null>(null);
+  const [currentUserId, setCurrentUserId] = useState<string | null>(null);
+
+  useState(() => {
+    supabase.auth.getUser().then(({ data }) => setCurrentUserId(data.user?.id ?? null));
+  });
 
   return (
     <div className="space-y-6">
@@ -178,12 +201,23 @@ function UsersPage() {
                           <Pencil className="h-3.5 w-3.5 mr-1" /> Edit
                         </Button>
                         <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setResetRow(u)}
+                        >
+                          <KeyRound className="h-3.5 w-3.5 mr-1" /> Reset password
+                        </Button>
+                        <Button
                           variant={u.is_active ? "destructive" : "secondary"}
                           size="sm"
-                          onClick={() =>
-                            toggleMut.mutate({ id: u.id, is_active: !u.is_active })
-                          }
-                          disabled={toggleMut.isPending}
+                          onClick={() => {
+                            if (u.id === currentUserId) {
+                              toast.error("You cannot disable your own account");
+                              return;
+                            }
+                            toggleMut.mutate({ id: u.id, is_active: !u.is_active });
+                          }}
+                          disabled={toggleMut.isPending || u.id === currentUserId}
                         >
                           {u.is_active ? "Disable" : "Enable"}
                         </Button>
@@ -217,6 +251,20 @@ function UsersPage() {
           />
         )}
       </Dialog>
+
+      <Dialog open={!!resetRow} onOpenChange={(v) => !v && setResetRow(null)}>
+        {resetRow && (
+          <ResetPasswordDialog
+            row={resetRow}
+            pending={resetPasswordMut.isPending}
+            onClose={() => setResetRow(null)}
+            onSubmit={async (password) => {
+              await resetPasswordMut.mutateAsync({ id: resetRow.id, password });
+              setResetRow(null);
+            }}
+          />
+        )}
+      </Dialog>
     </div>
   );
 }
@@ -231,6 +279,7 @@ function CreateUserDialog({
   pending: boolean;
 }) {
   const [role, setRole] = useState<"owner" | "cashier">("cashier");
+  const [showPassword, setShowPassword] = useState(false);
   return (
     <DialogContent>
       <DialogHeader>
@@ -278,8 +327,24 @@ function CreateUserDialog({
           <Input name="email" type="email" required />
         </div>
         <div className="space-y-1.5">
-          <Label>Temporary password</Label>
-          <Input name="password" type="text" minLength={8} required />
+          <div className="flex items-center justify-between">
+            <Label>Temporary password</Label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2"
+              onClick={() => setShowPassword((value) => !value)}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </Button>
+          </div>
+          <Input
+            name="password"
+            type={showPassword ? "text" : "password"}
+            minLength={8}
+            required
+          />
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={onClose}>
@@ -287,6 +352,100 @@ function CreateUserDialog({
           </Button>
           <Button type="submit" disabled={pending}>
             {pending ? "Creating…" : "Create"}
+          </Button>
+        </DialogFooter>
+      </form>
+    </DialogContent>
+  );
+}
+
+function ResetPasswordDialog({
+  row,
+  onClose,
+  onSubmit,
+  pending,
+}: {
+  row: Row;
+  onClose: () => void;
+  onSubmit: (password: string) => Promise<void>;
+  pending: boolean;
+}) {
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirm, setShowConfirm] = useState(false);
+  return (
+    <DialogContent>
+      <DialogHeader>
+        <DialogTitle>Set new password</DialogTitle>
+        <DialogDescription>
+          Please set a strong password for the user{row.email}.
+        </DialogDescription>
+      </DialogHeader>
+      <form
+        className="space-y-3"
+        onSubmit={async (e) => {
+          e.preventDefault();
+          const form = new FormData(e.currentTarget);
+          const password = String(form.get("password") || "");
+          const confirm = String(form.get("confirm") || "");
+          if (password !== confirm) {
+            toast.error("Passwords do not match");
+            return;
+          }
+          if (!isStrongPassword(password)) {
+            toast.error("Use at least 8 characters with uppercase, lowercase, a number, and a symbol");
+            return;
+          }
+          await onSubmit(password);
+        }}
+      >
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="password">New password</Label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2"
+              onClick={() => setShowPassword((value) => !value)}
+            >
+              {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </Button>
+          </div>
+          <Input
+            id="password"
+            name="password"
+            type={showPassword ? "text" : "password"}
+            minLength={8}
+            required
+          />
+        </div>
+        <div className="space-y-1.5">
+          <div className="flex items-center justify-between">
+            <Label htmlFor="confirm">Confirm password</Label>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-7 px-2"
+              onClick={() => setShowConfirm((value) => !value)}
+            >
+              {showConfirm ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </Button>
+          </div>
+          <Input
+            id="confirm"
+            name="confirm"
+            type={showConfirm ? "text" : "password"}
+            minLength={8}
+            required
+          />
+        </div>
+        <DialogFooter>
+          <Button type="button" variant="outline" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button type="submit" disabled={pending}>
+            {pending ? "Saving…" : "Save password"}
           </Button>
         </DialogFooter>
       </form>

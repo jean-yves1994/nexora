@@ -99,6 +99,11 @@ function formatDate(iso: string): string {
 }
 
 export function printCustomerBill(order: PrintableOrder) {
+  // Use thermal-sized receipt for unpaid orders to keep size consistent
+  if (order.status === "unpaid") {
+    printThermalReceipt(order);
+    return;
+  }
   const statusClass =
     order.status === "unpaid" ? "unpaid" :
     order.status === "paid" ? "paid" : "";
@@ -194,18 +199,24 @@ export function printBarTicket(order: PrintableOrder) {
 // ============= THERMAL (58mm) RECEIPT =============
 function thermalStyles() {
   return `
-    @page { size: 58mm auto; margin: 0; }
+    @page { size: 58mm auto; margin: 0mm; }
     * { box-sizing: border-box; }
-    body { font-family: 'Courier New', monospace; color: #000; padding: 2mm; width: 58mm; max-width: 58mm; font-size: 11px; line-height: 1.2; }
+    html, body { margin: 0; padding: 0; }
+    /* Reduce the printed content width slightly so it fits inside
+       common thermal printer non-printable margins. Add wrapping so
+       long product names don't overflow and get trimmed. */
+    body { font-family: 'Courier New', monospace; color: #000; padding: 1mm; width: 54mm; max-width: 54mm; font-size: 10px; line-height: 1.15; overflow-wrap: anywhere; word-break: break-word; }
     h2, h3 { margin: 0; }
     .center { text-align: center; }
     .right { text-align: right; }
     .row { display: flex; justify-content: space-between; }
     .hr { border: 0; border-top: 1px dashed #000; margin: 4px 0; }
-    table { width: 100%; border-collapse: collapse; font-size: 11px; }
-    td { padding: 1px 0; vertical-align: top; }
+    table { width: 100%; border-collapse: collapse; font-size: 10px; table-layout: fixed; }
+    td { padding: 1px 0; vertical-align: top; word-break: break-word; overflow-wrap: anywhere; }
     .total { font-weight: bold; font-size: 13px; border-top: 1px solid #000; padding-top: 4px; }
     .status { display: inline-block; padding: 2px 6px; border: 1px solid #000; font-weight: bold; }
+    td:first-child { width: 65%; }
+    td:last-child { width: 35%; text-align: right; }
     @media print { body { padding: 1mm; } .no-print { display: none; } }
   `;
 }

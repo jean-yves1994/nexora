@@ -16,7 +16,7 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
 BEGIN
-  IF auth.uid() IS NULL OR NOT public.has_role(auth.uid(), 'owner'::public.app_role) THEN
+  IF auth.uid() IS NULL OR NOT public.has_role(_role => 'owner'::public.app_role, _user_id => auth.uid()) THEN
     RAISE EXCEPTION 'Only the owner/manager may confirm externally received payments'
       USING ERRCODE = '42501';
   END IF;
@@ -57,9 +57,9 @@ CREATE OR REPLACE FUNCTION public.record_verified_external_payment(
 )
 RETURNS jsonb
 LANGUAGE plpgsql
-SECURITY INVOKER
+SECURITY DEFINER
 SET search_path = public
-AS $$
+AS $
 DECLARE
   v_order public.orders%ROWTYPE;
   v_existing public.payments%ROWTYPE;
@@ -117,3 +117,23 @@ END;
 $$;
 
 GRANT EXECUTE ON FUNCTION public.record_verified_external_payment(uuid, public.payment_method, numeric, text, uuid) TO authenticated;
+
+
+-- Payment rows are a ledger. Corrections must be represented by a separate
+-- authorized reversal record, never by editing or deleting the original receipt.
+CREATE OR REPLACE FUNCTION public.prevent_payment_ledger_mutation()
+RETURNS trigger
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+BEGIN
+  RAISE EXCEPTION 'Payment ledger entries are immutable; use an authorized reversal workflow'
+    USING ERRCODE = '42501';
+END;
+$$;
+
+DROP TRIGGER IF EXISTS payments_immutable_ledger ON public.payments;
+CREATE TRIGGER payments_immutable_ledger
+BEFORE UPDATE OR DELETE ON public.payments
+FOR EACH ROW EXECUTE FUNCTION public.prevent_payment_ledger_mutation();

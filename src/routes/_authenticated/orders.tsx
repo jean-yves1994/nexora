@@ -121,20 +121,28 @@ function OrdersPage() {
     (async () => {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) { if (active) setRoleChecked(true); return; }
-      const { data } = await supabase.from("user_roles").select("role")
+      const roleCacheKey = "nexora-payment-manager:" + userData.user.id;
+      const { data, error } = await supabase.from("user_roles").select("role")
         .eq("user_id", userData.user.id).in("role", ["owner", "manager"]).maybeSingle();
+      const allowed = error && !navigator.onLine
+        ? window.localStorage.getItem(roleCacheKey) === "true"
+        : !!data;
+      if (!error) window.localStorage.setItem(roleCacheKey, String(!!data));
       if (active) {
-        setIsPaymentManager(!!data);
+        setIsPaymentManager(allowed);
         setRoleChecked(true);
+        const queued = await listOfflinePayments();
+        setPendingPaymentSyncCount(queued.length);
       }
     })();
     return () => { active = false; };
   }, []);
 
   async function syncOfflinePayments() {
-    if (!isPaymentManager || !navigator.onLine) return;
+    if (!isPaymentManager) return;
     const queued = await listOfflinePayments();
     setPendingPaymentSyncCount(queued.length);
+    if (!navigator.onLine) return;
     for (const payment of queued) {
       try {
         await markPaidFn({ data: {
@@ -458,7 +466,7 @@ function OrdersPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
-            {paymentHistory.length > 0 && <div className="rounded-md border p-3 space-y-2"><p className="text-sm font-medium">Confirmed payment history</p>{paymentHistory.map((payment) => <div key={payment.id} className="flex justify-between gap-3 text-xs"><span>{payment.method.replaceAll("_", " ")} · {payment.confirmed_at ? new Date(payment.confirmed_at).toLocaleString("en-GB") : "Recorded"}{payment.reference ? ` · Ref: ${payment.reference}` : ""}</span><strong>{formatRWF(payment.amount)}</strong></div>)}</div>}
+            {paymentHistory.length > 0 && <div className="rounded-md border p-3 space-y-2"><p className="text-sm font-medium">Confirmed payment history</p>{paymentHistory.map((payment) => <div key={payment.id} className="flex justify-between gap-3 text-xs"><span>{payment.method.replace(/_/g, " ")} · {payment.confirmed_at ? new Date(payment.confirmed_at).toLocaleString("en-GB") : "Recorded"}{payment.reference ? ` · Ref: ${payment.reference}` : ""}</span><strong>{formatRWF(payment.amount)}</strong></div>)}</div>}
             <p className="text-xs text-muted-foreground">Only an owner/manager can confirm a payment. Offline entries remain pending until the server accepts them.</p>
             <div>
               <Label>Payment method</Label>

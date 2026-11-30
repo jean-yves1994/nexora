@@ -231,6 +231,12 @@ function PosPage() {
       clearAll();
       setQueuedCount(await listOfflineOrders().then((orders) => orders.length).catch(() => 0));
     } catch (e: any) {
+      // Queue only transport failures. Validation/business errors must be shown to staff.
+      const transportFailure = !navigator.onLine || e instanceof TypeError || /failed to fetch|network|fetch failed/i.test(e?.message ?? "");
+      if (!transportFailure) {
+        toast.error(e?.message ?? "Failed to create order");
+        return;
+      }
       // A network failure may occur after the server accepted the request. The same UUID
       // makes replay idempotent, so retaining it locally cannot create a second order.
       try {

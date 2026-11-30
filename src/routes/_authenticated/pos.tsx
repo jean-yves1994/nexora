@@ -84,7 +84,7 @@ function PosPage() {
     for (const order of pending) {
       try {
         await saveOfflineOrder({ ...order, syncStatus: "syncing" });
-        const { error } = await supabase.rpc("create_order_with_items", {
+        const { error } = await (supabase as any).rpc("create_order_with_items", {
           p_client_request_id: order.requestId,
           p_customer_name: order.customerName,
           p_notes: order.notes,

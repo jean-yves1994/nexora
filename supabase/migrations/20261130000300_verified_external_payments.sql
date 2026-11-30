@@ -172,7 +172,7 @@ ALTER TABLE public.payment_reversals ENABLE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS "Owners can view payment reversals" ON public.payment_reversals;
 CREATE POLICY "Owners can view payment reversals"
 ON public.payment_reversals FOR SELECT TO authenticated
-USING (public.has_role(_role => 'owner'::public.app_role, _user_id => auth.uid()));
+USING (public.has_role(_user_id => auth.uid(), _role => 'owner'::public.app_role) OR public.has_role(_user_id => auth.uid(), _role => 'manager'::public.app_role));
 
 CREATE OR REPLACE FUNCTION public.record_verified_payment_reversal(
   p_payment_id uuid,

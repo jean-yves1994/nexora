@@ -1,0 +1,11 @@
+{
+  "name": "Nexora Restaurant Management",
+  "short_name": "Nexora",
+  "description": "Restaurant and bar operations management",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#2747aa",
+  "icons": []
+}

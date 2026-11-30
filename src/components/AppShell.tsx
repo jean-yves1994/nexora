@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { Link, useRouter, useRouterState } from "@tanstack/react-router";
 import {
   LayoutDashboard,
@@ -14,6 +14,8 @@ import {
   Receipt,
   Wallet,
   BarChart3,
+  ChefHat,
+  Utensils,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser, hasRole } from "@/hooks/useCurrentUser";
@@ -33,6 +35,8 @@ const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, ownerOnly: true },
   { to: "/pos", label: "POS", icon: ShoppingCart },
   { to: "/orders", label: "Orders", icon: Receipt },
+  { to: "/tables", label: "Tables", icon: Utensils },
+  { to: "/kitchen", label: "Kitchen & Bar", icon: ChefHat },
   { to: "/admin/products", label: "Products", icon: Boxes, ownerOnly: true },
   { to: "/admin/inventory", label: "Inventory", icon: PackagePlus, ownerOnly: true },
   { to: "/admin/expenses", label: "Expenses", icon: Wallet, ownerOnly: true },
@@ -47,6 +51,14 @@ export function AppShell({ children }: { children: ReactNode }) {
   const router = useRouter();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((error) => {
+        console.error("Nexora offline shell registration failed", error);
+      });
+    }
+  }, []);
   const logEvent = useServerFn(logClientEvent);
 
   const isOwner = hasRole(roles, "owner");

@@ -239,30 +239,39 @@ export type Database = {
       payments: {
         Row: {
           amount: number
+          confirmed_at: string | null
+          confirmed_by: string | null
           created_at: string
           id: string
           method: Database["public"]["Enums"]["payment_method"]
           order_id: string
           received_by: string | null
           reference: string | null
+          request_id: string | null
         }
         Insert: {
           amount: number
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           created_at?: string
           id?: string
           method: Database["public"]["Enums"]["payment_method"]
           order_id: string
           received_by?: string | null
           reference?: string | null
+          request_id?: string | null
         }
         Update: {
           amount?: number
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           created_at?: string
           id?: string
           method?: Database["public"]["Enums"]["payment_method"]
           order_id?: string
           received_by?: string | null
           reference?: string | null
+          request_id?: string | null
         }
         Relationships: [
           {
@@ -386,7 +395,7 @@ export type Database = {
       }
     }
     Enums: {
-      app_role: "owner" | "cashier"
+      app_role: "owner" | "cashier" | "manager" | "waiter" | "chef" | "bartender" | "inventory_manager"
       expense_category:
         | "rent"
         | "salaries"
@@ -524,7 +533,7 @@ export type CompositeTypes<
 export const Constants = {
   public: {
     Enums: {
-      app_role: ["owner", "cashier"],
+      app_role: ["owner", "cashier", "manager", "waiter", "chef", "bartender", "inventory_manager"],
       expense_category: [
         "rent",
         "salaries",

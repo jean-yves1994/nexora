@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Search, Plus, Minus, Trash2, ShoppingCart, Printer, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,8 +10,8 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRWF } from "@/lib/format";
-import { createOrder } from "@/lib/orders.functions";
 import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
+import { cacheCatalogue, listOfflineOrders, readCatalogue, removeOfflineOrder, saveOfflineOrder, type OfflineOrder } from "@/lib/offline-store";
 
 export const Route = createFileRoute("/_authenticated/pos")({
   head: () => ({ meta: [{ title: "Point of Sale" }] }),
@@ -47,23 +46,73 @@ function PosPage() {
   const [notes, setNotes] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
-  const createOrderFn = useServerFn(createOrder);
+  const [isOnline, setIsOnline] = useState(typeof navigator === "undefined" ? true : navigator.onLine);
+  const [queuedCount, setQueuedCount] = useState(0);
 
   async function loadData() {
-    const [{ data: prods }, { data: cats }] = await Promise.all([
-      supabase
-        .from("products")
-        .select("id, name, sku, unit_price, stock_quantity, category_id, is_active, categories(name)")
-        .eq("is_active", true)
-        .order("name"),
-      supabase.from("categories").select("id, name").order("name"),
-    ]);
-    setProducts((prods ?? []) as any);
-    setCategories(cats ?? []);
+    try {
+      const [{ data: prods, error: productsError }, { data: cats, error: categoriesError }] = await Promise.all([
+        supabase
+          .from("products")
+          .select("id, name, sku, unit_price, stock_quantity, category_id, is_active, categories(name)")
+          .eq("is_active", true)
+          .order("name"),
+        supabase.from("categories").select("id, name").order("name"),
+      ]);
+      if (productsError) throw productsError;
+      if (categoriesError) throw categoriesError;
+      setProducts((prods ?? []) as any);
+      setCategories(cats ?? []);
+      await cacheCatalogue((prods ?? []) as Product[], cats ?? []);
+    } catch (error) {
+      const cached = await readCatalogue<Product>().catch(() => null);
+      if (cached) {
+        setProducts(cached.products);
+        setCategories(cached.categories);
+        toast.warning("Using the last saved catalogue. Stock and prices may have changed.");
+      } else {
+        toast.error("Catalogue unavailable. Connect once to load products for offline use.");
+      }
+    }
+    setQueuedCount(await listOfflineOrders().then((orders) => orders.length).catch(() => 0));
+  }
+
+  async function syncOfflineOrders() {
+    if (!navigator.onLine) return;
+    const pending = await listOfflineOrders().catch(() => []);
+    setQueuedCount(pending.length);
+    for (const order of pending) {
+      try {
+        await saveOfflineOrder({ ...order, syncStatus: "syncing" });
+        const { error } = await (supabase as any).rpc("create_order_with_items", {
+          p_client_request_id: order.requestId,
+          p_customer_name: order.customerName,
+          p_notes: order.notes,
+          p_service_type: order.serviceType,
+          p_table_id: order.tableId,
+          p_items: order.items.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+        });
+        if (error) throw error;
+        await removeOfflineOrder(order.requestId);
+        toast.success(`Offline order ${order.requestId.slice(0, 8)} synchronized`);
+      } catch (error: any) {
+        await saveOfflineOrder({ ...order, syncStatus: "failed", lastError: error?.message ?? "Sync failed" });
+        if (!navigator.onLine) break;
+      }
+    }
+    setQueuedCount(await listOfflineOrders().then((orders) => orders.length).catch(() => 0));
   }
 
   useEffect(() => {
     loadData();
+    const online = () => { setIsOnline(true); void loadData().then(syncOfflineOrders); };
+    const offline = () => setIsOnline(false);
+    window.addEventListener("online", online);
+    window.addEventListener("offline", offline);
+    return () => {
+      window.removeEventListener("online", online);
+      window.removeEventListener("offline", offline);
+    };
   }, []);
 
   const filtered = useMemo(() => {
@@ -129,34 +178,75 @@ function PosPage() {
       return;
     }
     setSubmitting(true);
+    const requestId = crypto.randomUUID();
+    const createdAt = new Date().toISOString();
+    const offlineOrder: OfflineOrder = {
+      requestId,
+      createdAt,
+      customerName: customerName || null,
+      notes: notes || null,
+      serviceType: "counter",
+      tableId: null,
+      items: cart.map((line) => ({ product_id: line.product_id, quantity: line.quantity, name: line.name, unit_price: line.unit_price })),
+      total,
+      printBar,
+      syncStatus: "pending",
+    };
     try {
-      const res = await createOrderFn({
-        data: {
-          customer_name: customerName || null,
-          notes: notes || null,
-          items: cart.map((l) => ({ product_id: l.product_id, quantity: l.quantity })),
-        },
-      });
+      let orderNumber = `LOCAL-${requestId.slice(0, 8).toUpperCase()}`;
+      let savedOffline = false;
+      if (navigator.onLine) {
+        const { data, error } = await supabase.rpc("create_order_with_items", {
+          p_client_request_id: requestId,
+          p_customer_name: offlineOrder.customerName,
+          p_notes: offlineOrder.notes,
+          p_service_type: offlineOrder.serviceType,
+          p_table_id: offlineOrder.tableId,
+          p_items: offlineOrder.items.map((item) => ({ product_id: item.product_id, quantity: item.quantity })),
+        });
+        if (error) throw error;
+        orderNumber = (data as any)?.order_number ?? orderNumber;
+      } else {
+        await saveOfflineOrder(offlineOrder);
+        savedOffline = true;
+      }
+
       const printable: PrintableOrder = {
-        order_number: res.order_number,
+        order_number: orderNumber,
         status: "unpaid",
         customer_name: customerName || null,
         notes: notes || null,
-        created_at: new Date().toISOString(),
+        created_at: createdAt,
         total_amount: total,
-        items: cart.map((l) => ({
-          product_name: l.name,
-          unit_price: l.unit_price,
-          quantity: l.quantity,
-          line_total: l.unit_price * l.quantity,
+        items: cart.map((line) => ({
+          product_name: line.name,
+          unit_price: line.unit_price,
+          quantity: line.quantity,
+          line_total: line.unit_price * line.quantity,
         })),
       };
-      toast.success(`Order ${res.order_number} created`);
+      toast.success(savedOffline ? "Order saved on this device. It will sync when internet returns." : `Order ${orderNumber} created`);
       printCustomerBill(printable);
       if (printBar) setTimeout(() => printBarTicket(printable), 600);
       clearAll();
+      setQueuedCount(await listOfflineOrders().then((orders) => orders.length).catch(() => 0));
     } catch (e: any) {
-      toast.error(e?.message ?? "Failed to create order");
+      // Queue only transport failures. Validation/business errors must be shown to staff.
+      const transportFailure = !navigator.onLine || e instanceof TypeError || /failed to fetch|network|fetch failed/i.test(e?.message ?? "");
+      if (!transportFailure) {
+        toast.error(e?.message ?? "Failed to create order");
+        return;
+      }
+      // A network failure may occur after the server accepted the request. The same UUID
+      // makes replay idempotent, so retaining it locally cannot create a second order.
+      try {
+        await saveOfflineOrder(offlineOrder);
+        toast.warning("Connection interrupted. Order saved locally and will synchronize when online.");
+        setQueuedCount(await listOfflineOrders().then((orders) => orders.length).catch(() => 0));
+        clearAll();
+      } catch {
+        toast.error(e?.message ?? "Could not save the order. Keep this screen open and retry.");
+      }
     } finally {
       setSubmitting(false);
     }
@@ -164,14 +254,18 @@ function PosPage() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-semibold">Point of Sale</h1>
-          <p className="text-sm text-muted-foreground">
-            Create an unpaid order and print the customer bill.
-          </p>
+          <p className="text-sm text-muted-foreground">Create an order and print the customer bill.</p>
+        </div>
+        <div className="flex items-center gap-2 text-sm">
+          <Badge variant={isOnline ? "secondary" : "destructive"}>{isOnline ? "Online" : "Offline mode"}</Badge>
+          {queuedCount > 0 && <Badge variant="outline">{queuedCount} awaiting sync</Badge>}
+          {isOnline && queuedCount > 0 && <Button size="sm" variant="outline" onClick={syncOfflineOrders}>Sync now</Button>}
         </div>
       </div>
+      {!isOnline && <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-sm">Internet is unavailable. New orders are saved on this device and will synchronize automatically when connection returns. Mobile-money/card confirmation is unavailable offline.</div>}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {/* Products */}

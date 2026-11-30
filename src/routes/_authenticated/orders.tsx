@@ -19,6 +19,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { formatRWF } from "@/lib/format";
+import { saveOfflinePayment, listOfflinePayments, removeOfflinePayment, updateOfflinePayment, type OfflinePayment } from "@/lib/offline-store";
 import { cancelOrder } from "@/lib/orders.functions";
 import { markOrderPaid } from "@/lib/payments.functions";
 import {
@@ -52,6 +53,8 @@ type OrderRow = {
   payment_method?: PaymentMethod | null;
 };
 
+type PaymentHistory = { id: string; amount: number; method: PaymentMethod; reference: string | null; confirmed_at: string | null; confirmed_by: string | null };
+
 type OrderItem = {
   product_name: string;
   unit_price: number;
@@ -83,7 +86,13 @@ function OrdersPage() {
   const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
   const [payAmount, setPayAmount] = useState<string>("");
   const [payReference, setPayReference] = useState("");
+  const [paidAmount, setPaidAmount] = useState(0);
+  const [balanceDue, setBalanceDue] = useState(0);
+  const [paymentHistory, setPaymentHistory] = useState<PaymentHistory[]>([]);
   const [busy, setBusy] = useState(false);
+  const [isPaymentManager, setIsPaymentManager] = useState(false);
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [pendingPaymentSyncCount, setPendingPaymentSyncCount] = useState(0);
 
   const cancelOrderFn = useServerFn(cancelOrder);
   const markPaidFn = useServerFn(markOrderPaid);
@@ -106,6 +115,63 @@ function OrdersPage() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const currentUser = sessionData.session?.user;
+      if (!currentUser) { if (active) setRoleChecked(true); return; }
+      const roleCacheKey = "nexora-payment-manager:" + currentUser.id;
+      const { data, error } = await supabase.from("user_roles").select("role")
+        .eq("user_id", currentUser.id).in("role", ["owner", "manager"]).limit(1).maybeSingle();
+      const allowed = error && !navigator.onLine
+        ? window.localStorage.getItem(roleCacheKey) === "true"
+        : !!data;
+      if (!error) window.localStorage.setItem(roleCacheKey, String(!!data));
+      if (active) {
+        setIsPaymentManager(allowed);
+        setRoleChecked(true);
+        const queued = await listOfflinePayments();
+        setPendingPaymentSyncCount(queued.length);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  async function syncOfflinePayments() {
+    if (!isPaymentManager) return;
+    const queued = await listOfflinePayments();
+    setPendingPaymentSyncCount(queued.length);
+    if (!navigator.onLine) return;
+    for (const payment of queued) {
+      try {
+        await markPaidFn({ data: {
+          order_id: payment.orderId,
+          method: payment.method,
+          amount: payment.amount,
+          reference: payment.reference,
+          request_id: payment.requestId,
+        } });
+        await removeOfflinePayment(payment.requestId);
+        toast.success(`Verified payment for ${payment.orderNumber} synced`);
+      } catch (error: any) {
+        await updateOfflinePayment({ ...payment, syncStatus: "failed", lastError: error?.message ?? "Sync failed" });
+      }
+    }
+    const remaining = await listOfflinePayments();
+    setPendingPaymentSyncCount(remaining.length);
+    if (queued.length !== remaining.length) await load();
+  }
+
+  useEffect(() => {
+    if (!isPaymentManager) return;
+    void syncOfflinePayments();
+    const onOnline = () => { void syncOfflinePayments(); };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPaymentManager]);
 
   async function fetchItems(orderId: string): Promise<OrderItem[]> {
     const { data, error } = await supabase
@@ -139,42 +205,72 @@ function OrdersPage() {
     else printThermalBarTicket(printable);
   }
 
-  function openPay(order: OrderRow) {
+  async function openPay(order: OrderRow) {
     setPayTarget(order);
     setPayMethod("cash");
-    setPayAmount(String(Number(order.total_amount)));
     setPayReference("");
+    const { data, error } = await supabase.from("payments").select("id, amount, method, reference, confirmed_at, confirmed_by").eq("order_id", order.id).order("created_at", { ascending: true });
+    if (error) { toast.error("Could not load payment history: " + error.message); setPayTarget(null); return; }
+    const history = (data ?? []) as PaymentHistory[];
+    setPaymentHistory(history);
+    const alreadyPaid = history.reduce((sum, payment) => sum + Number(payment.amount), 0);
+    const remaining = Math.max(Number(order.total_amount) - alreadyPaid, 0);
+    setPaidAmount(alreadyPaid);
+    setBalanceDue(remaining);
+    setPayAmount(String(remaining));
   }
 
   async function confirmPay() {
     if (!payTarget) return;
     const amount = parseFloat(payAmount);
-    if (isNaN(amount) || amount < 0) {
-      toast.error("Enter a valid amount");
+    if (!isPaymentManager) { toast.error("Only the owner/manager can confirm payments"); return; }
+    if (isNaN(amount) || amount <= 0 || amount > balanceDue) {
+      toast.error("Enter an amount greater than zero and no more than the outstanding balance");
       return;
     }
     setBusy(true);
+    const requestId = crypto.randomUUID();
     try {
-      await markPaidFn({
+      if (!navigator.onLine) {
+        const pending: OfflinePayment = {
+          requestId,
+          orderId: payTarget.id,
+          orderNumber: payTarget.order_number,
+          method: payMethod,
+          amount,
+          reference: payReference.trim() || null,
+          createdAt: new Date().toISOString(),
+          syncStatus: "pending",
+        };
+        await saveOfflinePayment(pending);
+        const queued = await listOfflinePayments();
+        setPendingPaymentSyncCount(queued.length);
+        toast.warning("Saved locally — awaiting sync. Nexora has NOT recorded this payment yet.");
+        setPayTarget(null);
+        return;
+      }
+      const paymentResult = await markPaidFn({
         data: {
           order_id: payTarget.id,
           method: payMethod,
           amount,
           reference: payReference.trim() || null,
+          request_id: requestId,
         },
       });
-      toast.success(`${payTarget.order_number} paid`);
+      const fullyPaid = (paymentResult as any)?.status === "paid";
+      toast.success(fullyPaid ? `${payTarget.order_number} fully paid` : `Partial payment recorded for ${payTarget.order_number}`);
       const items = await fetchItems(payTarget.id);
       printThermalReceipt({
         order_number: payTarget.order_number,
-        status: "paid",
+        status: fullyPaid ? "paid" : "pending_payment",
         customer_name: payTarget.customer_name,
         notes: payTarget.notes,
         created_at: payTarget.created_at,
         total_amount: Number(payTarget.total_amount),
         items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
         payment_method: payMethod,
-        paid_at: new Date().toISOString(),
+        paid_at: fullyPaid ? new Date().toISOString() : null,
         payment_reference: payReference.trim() || null,
       });
       setPayTarget(null);
@@ -213,12 +309,15 @@ function OrdersPage() {
         <div>
           <h1 className="text-2xl font-semibold">Orders</h1>
           <p className="text-sm text-muted-foreground">
-            Recent orders. Reprint bills or cancel before payment.
+            Recent orders. Payment confirmations are restricted to the owner/manager and are recorded only after external verification.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+        <div className="flex items-center gap-2">
+        {pendingPaymentSyncCount > 0 && <Badge variant="outline">{pendingPaymentSyncCount} payment(s) awaiting sync</Badge>}
+        <Button variant="outline" size="sm" onClick={() => { void syncOfflinePayments(); void load(); }} disabled={loading}>
           <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh
-        </Button>
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">
@@ -269,7 +368,7 @@ function OrdersPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1 flex-wrap">
-                        {o.status !== "paid" && o.status !== "cancelled" && (
+                        {isPaymentManager && o.status !== "paid" && o.status !== "cancelled" && (
                           <Button
                             size="sm"
                             onClick={() => openPay(o)}
@@ -362,11 +461,14 @@ function OrdersPage() {
           <DialogHeader>
             <DialogTitle>Confirm payment · {payTarget?.order_number}</DialogTitle>
             <DialogDescription>
-              Total due: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>.
-              Marking as paid will deduct stock and lock this order.
+              Total order value: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>. Already confirmed: <strong>{formatRWF(paidAmount)}</strong>. Remaining balance: <strong>{formatRWF(balanceDue)}</strong>. Partial payments are allowed.
+              <span className="block mt-2 text-sm">Customer payments happen outside Nexora. Confirm only after independently checking that the funds were received. Nexora does not collect or verify the payment.</span>
+              <span className="block mt-1 text-sm">Kitchen and bar preparation can continue independently of payment status.</span>
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            {paymentHistory.length > 0 && <div className="rounded-md border p-3 space-y-2"><p className="text-sm font-medium">Confirmed payment history</p>{paymentHistory.map((payment) => <div key={payment.id} className="flex justify-between gap-3 text-xs"><span>{payment.method.replace(/_/g, " ")} · {payment.confirmed_at ? new Date(payment.confirmed_at).toLocaleString("en-GB") : "Recorded"}{payment.reference ? ` · Ref: ${payment.reference}` : ""}</span><strong>{formatRWF(payment.amount)}</strong></div>)}</div>}
+            <p className="text-xs text-muted-foreground">Only an owner/manager can confirm a payment. Offline entries remain pending until the server accepts them.</p>
             <div>
               <Label>Payment method</Label>
               <Select value={payMethod} onValueChange={(v) => setPayMethod(v as PaymentMethod)}>
@@ -379,7 +481,7 @@ function OrdersPage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="pay-amount">Amount received (RWF)</Label>
+              <Label htmlFor="pay-amount">Externally received amount (RWF)</Label>
               <Input
                 id="pay-amount"
                 type="number"
@@ -404,8 +506,8 @@ function OrdersPage() {
             <Button variant="ghost" onClick={() => setPayTarget(null)} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={confirmPay} disabled={busy}>
-              <CreditCard className="h-4 w-4 mr-2" /> Mark Paid &amp; Print
+            <Button onClick={confirmPay} disabled={busy || !isPaymentManager || !roleChecked}>
+              <CreditCard className="h-4 w-4 mr-2" /> Confirm verified payment
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -8,7 +8,9 @@ This branch lays the database and offline foundations for Phases 1, 2 and 4. Pha
 - Ingredients, recipes, recipe ingredients and ingredient movement ledger.
 - Suppliers, purchase orders, receiving quantities and supplier records.
 - Staff shift records, cash sessions and cash movements.
-- Atomic, idempotent order creation and atomic partial-payment recording.
+- Atomic, idempotent order creation and atomic partial-payment confirmation for externally received funds.
+- Owner/manager-only payment confirmation with amount, method, optional external reference, confirmer and server timestamp.
+- Append-only payment and reversal ledger entries with audit events; refunds/reversals are recorded separately after external verification.
 - IndexedDB catalogue cache and pending-order outbox for offline POS.
 - PWA shell caching so a previously loaded app can reopen without a connection.
 
@@ -22,7 +24,9 @@ This branch lays the database and offline foundations for Phases 1, 2 and 4. Pha
 - The POS can use the last successfully cached product catalogue and locally queue new orders.
 - Queued orders carry a client-generated UUID. The database unique key and idempotent RPC make retries safe.
 - Offline orders are visibly marked pending synchronization; they are not represented as server-confirmed until replay succeeds.
-- Payment provider confirmation, live stock validation, multi-device real-time updates and server reports require connectivity. Do not treat an offline-entered mobile-money reference as provider-confirmed.
+- Customers pay outside Nexora; Nexora does not provide checkout or connect to payment providers. An owner/manager independently verifies receipt, then records it in Nexora.
+- Managers can queue a payment confirmation locally during an outage. It is clearly pending synchronization and does not change the server order to paid until the authenticated server accepts it after reconnection. A mobile-money reference alone is not proof that funds were received.
+- Partial payments are supported; the server rejects amounts above the outstanding balance and marks an order paid only when the full balance is confirmed.
 - This browser-based offline mode is per device/browser profile. For a multi-terminal venue, use a local LAN edge server or designate one primary POS terminal if terminals must share orders while the internet is down.
 - Cached catalogues can become stale. The UI must show the last sync time and staff should verify availability/prices after reconnection.
 

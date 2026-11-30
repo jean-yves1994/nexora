@@ -123,6 +123,7 @@ BEGIN
   SET status = v_status,
       paid_at = CASE WHEN v_status = 'paid' THEN now() ELSE NULL END,
       payment_method = CASE WHEN v_status = 'paid' THEN p_method ELSE payment_method END,
+      closed_at = CASE WHEN v_status = 'paid' THEN COALESCE(closed_at, now()) ELSE NULL END,
       updated_at = now()
   WHERE id = p_order_id;
 
@@ -240,6 +241,7 @@ BEGIN
   UPDATE public.orders
   SET status = v_status,
       paid_at = CASE WHEN v_status = 'paid' THEN paid_at ELSE NULL END,
+      closed_at = CASE WHEN v_status = 'paid' THEN closed_at ELSE NULL END,
       updated_at = now()
   WHERE id = v_order_id;
 

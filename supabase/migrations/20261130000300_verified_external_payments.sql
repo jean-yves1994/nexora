@@ -16,7 +16,10 @@ SECURITY INVOKER
 SET search_path = public
 AS $$
 BEGIN
-  IF auth.uid() IS NULL OR NOT public.has_role(_role => 'owner'::public.app_role, _user_id => auth.uid()) THEN
+  IF auth.uid() IS NULL OR NOT (
+    public.has_role(_user_id => auth.uid(), _role => 'owner'::public.app_role)
+    OR public.has_role(_user_id => auth.uid(), _role => 'manager'::public.app_role)
+  ) THEN
     RAISE EXCEPTION 'Only the owner/manager may confirm externally received payments'
       USING ERRCODE = '42501';
   END IF;
@@ -68,7 +71,10 @@ DECLARE
   v_status public.order_status;
   v_payment_id uuid;
 BEGIN
-  IF auth.uid() IS NULL OR NOT public.has_role(_role => 'owner'::public.app_role, _user_id => auth.uid()) THEN
+  IF auth.uid() IS NULL OR NOT (
+    public.has_role(_user_id => auth.uid(), _role => 'owner'::public.app_role)
+    OR public.has_role(_user_id => auth.uid(), _role => 'manager'::public.app_role)
+  ) THEN
     RAISE EXCEPTION 'Only the owner/manager may confirm externally received payments'
       USING ERRCODE = '42501';
   END IF;
@@ -189,7 +195,10 @@ DECLARE
   v_status public.order_status;
   v_existing public.payment_reversals%ROWTYPE;
 BEGIN
-  IF auth.uid() IS NULL OR NOT public.has_role(_role => 'owner'::public.app_role, _user_id => auth.uid()) THEN
+  IF auth.uid() IS NULL OR NOT (
+    public.has_role(_user_id => auth.uid(), _role => 'owner'::public.app_role)
+    OR public.has_role(_user_id => auth.uid(), _role => 'manager'::public.app_role)
+  ) THEN
     RAISE EXCEPTION 'Only the owner/manager may record a verified payment reversal'
       USING ERRCODE = '42501';
   END IF;

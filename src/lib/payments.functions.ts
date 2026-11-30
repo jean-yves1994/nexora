@@ -12,6 +12,7 @@ export const markOrderPaid = createServerFn({ method: "POST" })
       method: PaymentMethod,
       amount: z.number().positive().max(99999999),
       reference: z.string().trim().max(120).optional().nullable(),
+      request_id: z.string().uuid(),
     }).parse(input),
   )
   .handler(async ({ data, context }) => {
@@ -21,6 +22,7 @@ export const markOrderPaid = createServerFn({ method: "POST" })
       p_method: data.method,
       p_amount: data.amount,
       p_reference: data.reference?.trim() || null,
+      p_request_id: data.request_id,
     });
     if (error) throw new Error(error.message);
     return { ok: true, ...(result as Record<string, unknown>) };

@@ -155,7 +155,7 @@ function OrdersPage() {
     }
     setBusy(true);
     try {
-      await markPaidFn({
+      const paymentResult = await markPaidFn({
         data: {
           order_id: payTarget.id,
           method: payMethod,
@@ -163,18 +163,19 @@ function OrdersPage() {
           reference: payReference.trim() || null,
         },
       });
-      toast.success(`${payTarget.order_number} paid`);
+      const fullyPaid = (paymentResult as any)?.status === "paid";
+      toast.success(fullyPaid ? `${payTarget.order_number} fully paid` : `Partial payment recorded for ${payTarget.order_number}`);
       const items = await fetchItems(payTarget.id);
       printThermalReceipt({
         order_number: payTarget.order_number,
-        status: "paid",
+        status: fullyPaid ? "paid" : "pending_payment",
         customer_name: payTarget.customer_name,
         notes: payTarget.notes,
         created_at: payTarget.created_at,
         total_amount: Number(payTarget.total_amount),
         items: items.map((i) => ({ ...i, unit_price: Number(i.unit_price), line_total: Number(i.line_total) })),
         payment_method: payMethod,
-        paid_at: new Date().toISOString(),
+        paid_at: fullyPaid ? new Date().toISOString() : null,
         payment_reference: payReference.trim() || null,
       });
       setPayTarget(null);
@@ -363,7 +364,7 @@ function OrdersPage() {
             <DialogTitle>Confirm payment · {payTarget?.order_number}</DialogTitle>
             <DialogDescription>
               Total due: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>.
-              Marking as paid will deduct stock and lock this order.
+              Partial payments are allowed. The order closes and stock is deducted only when the full balance is received.
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
@@ -405,7 +406,7 @@ function OrdersPage() {
               Cancel
             </Button>
             <Button onClick={confirmPay} disabled={busy}>
-              <CreditCard className="h-4 w-4 mr-2" /> Mark Paid &amp; Print
+              <CreditCard className="h-4 w-4 mr-2" /> Record Payment
             </Button>
           </DialogFooter>
         </DialogContent>

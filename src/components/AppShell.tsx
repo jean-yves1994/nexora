@@ -14,6 +14,8 @@ import {
   Receipt,
   Wallet,
   BarChart3,
+  ChefHat,
+  Utensils,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { useCurrentUser, hasRole } from "@/hooks/useCurrentUser";
@@ -33,6 +35,8 @@ const NAV: NavItem[] = [
   { to: "/dashboard", label: "Dashboard", icon: LayoutDashboard, ownerOnly: true },
   { to: "/pos", label: "POS", icon: ShoppingCart },
   { to: "/orders", label: "Orders", icon: Receipt },
+  { to: "/tables", label: "Tables", icon: Utensils },
+  { to: "/kitchen", label: "Kitchen & Bar", icon: ChefHat },
   { to: "/admin/products", label: "Products", icon: Boxes, ownerOnly: true },
   { to: "/admin/inventory", label: "Inventory", icon: PackagePlus, ownerOnly: true },
   { to: "/admin/expenses", label: "Expenses", icon: Wallet, ownerOnly: true },

@@ -84,6 +84,8 @@ function OrdersPage() {
   const [payMethod, setPayMethod] = useState<PaymentMethod>("cash");
   const [payAmount, setPayAmount] = useState<string>("");
   const [payReference, setPayReference] = useState("");
+  const [paidAmount, setPaidAmount] = useState(0);
+  const [balanceDue, setBalanceDue] = useState(0);
   const [busy, setBusy] = useState(false);
   const [isPaymentManager, setIsPaymentManager] = useState(false);
   const [roleChecked, setRoleChecked] = useState(false);
@@ -191,19 +193,25 @@ function OrdersPage() {
     else printThermalBarTicket(printable);
   }
 
-  function openPay(order: OrderRow) {
+  async function openPay(order: OrderRow) {
     setPayTarget(order);
     setPayMethod("cash");
-    setPayAmount(String(Number(order.total_amount)));
     setPayReference("");
+    const { data, error } = await supabase.from("payments").select("amount").eq("order_id", order.id);
+    if (error) { toast.error("Could not load payment history: " + error.message); setPayTarget(null); return; }
+    const alreadyPaid = (data ?? []).reduce((sum, payment) => sum + Number(payment.amount), 0);
+    const remaining = Math.max(Number(order.total_amount) - alreadyPaid, 0);
+    setPaidAmount(alreadyPaid);
+    setBalanceDue(remaining);
+    setPayAmount(String(remaining));
   }
 
   async function confirmPay() {
     if (!payTarget) return;
     const amount = parseFloat(payAmount);
     if (!isPaymentManager) { toast.error("Only the owner/manager can confirm payments"); return; }
-    if (isNaN(amount) || amount <= 0) {
-      toast.error("Enter a valid amount");
+    if (isNaN(amount) || amount <= 0 || amount > balanceDue) {
+      toast.error("Enter an amount greater than zero and no more than the outstanding balance");
       return;
     }
     setBusy(true);
@@ -439,7 +447,7 @@ function OrdersPage() {
           <DialogHeader>
             <DialogTitle>Confirm payment · {payTarget?.order_number}</DialogTitle>
             <DialogDescription>
-              Total order value: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>. Partial payments are allowed.
+              Total order value: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>. Already confirmed: <strong>{formatRWF(paidAmount)}</strong>. Remaining balance: <strong>{formatRWF(balanceDue)}</strong>. Partial payments are allowed.
               <span className="block mt-2 text-sm">Customer payments happen outside Nexora. Confirm only after independently checking that the funds were received. Nexora does not collect or verify the payment.</span>
               <span className="block mt-1 text-sm">Kitchen and bar preparation can continue independently of payment status.</span>
             </DialogDescription>
@@ -484,7 +492,7 @@ function OrdersPage() {
               Cancel
             </Button>
             <Button onClick={confirmPay} disabled={busy || !isPaymentManager || !roleChecked}>
-              <CreditCard className="h-4 w-4 mr-2" /> Record Payment
+              <CreditCard className="h-4 w-4 mr-2" /> Confirm verified payment
             </Button>
           </DialogFooter>
         </DialogContent>

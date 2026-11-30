@@ -26,7 +26,7 @@ export const markOrderPaid = createServerFn({ method: "POST" })
     if (roleError) throw new Error("Unable to verify payment permissions");
     if (!canConfirm) throw new Error("Only the owner/manager can confirm externally received payments");
 
-    const { data: result, error } = await (supabase as any).rpc("record_order_payment", {
+    const { data: result, error } = await (supabase as any).rpc("record_verified_external_payment", {
       p_order_id: data.order_id,
       p_method: data.method,
       p_amount: data.amount,

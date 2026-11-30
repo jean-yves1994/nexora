@@ -239,30 +239,39 @@ export type Database = {
       payments: {
         Row: {
           amount: number
+          confirmed_at: string | null
+          confirmed_by: string | null
           created_at: string
           id: string
           method: Database["public"]["Enums"]["payment_method"]
           order_id: string
           received_by: string | null
           reference: string | null
+          request_id: string | null
         }
         Insert: {
           amount: number
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           created_at?: string
           id?: string
           method: Database["public"]["Enums"]["payment_method"]
           order_id: string
           received_by?: string | null
           reference?: string | null
+          request_id?: string | null
         }
         Update: {
           amount?: number
+          confirmed_at?: string | null
+          confirmed_by?: string | null
           created_at?: string
           id?: string
           method?: Database["public"]["Enums"]["payment_method"]
           order_id?: string
           received_by?: string | null
           reference?: string | null
+          request_id?: string | null
         }
         Relationships: [
           {

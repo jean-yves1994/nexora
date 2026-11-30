@@ -122,7 +122,7 @@ function OrdersPage() {
       const { data: userData } = await supabase.auth.getUser();
       if (!userData.user) { if (active) setRoleChecked(true); return; }
       const { data } = await supabase.from("user_roles").select("role")
-        .eq("user_id", userData.user.id).eq("role", "owner").maybeSingle();
+        .eq("user_id", userData.user.id).in("role", ["owner", "manager"]).maybeSingle();
       if (active) {
         setIsPaymentManager(!!data);
         setRoleChecked(true);

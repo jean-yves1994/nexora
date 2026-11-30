@@ -19,12 +19,12 @@ export const markOrderPaid = createServerFn({ method: "POST" })
     const { supabase, userId } = context;
     // The current Nexora role model has owner/cashier only. Until a distinct
     // manager role is introduced, the owner is the authorized payment verifier.
-    const { data: canConfirm, error: roleError } = await (supabase as any).rpc("has_role", {
-      _user_id: userId,
-      _role: "owner",
-    });
-    if (roleError) throw new Error("Unable to verify payment permissions");
-    if (!canConfirm) throw new Error("Only the owner/manager can confirm externally received payments");
+    const [{ data: isOwner, error: ownerError }, { data: isManager, error: managerError }] = await Promise.all([
+      (supabase as any).rpc("has_role", { _user_id: userId, _role: "owner" }),
+      (supabase as any).rpc("has_role", { _user_id: userId, _role: "manager" }),
+    ]);
+    if (ownerError || managerError) throw new Error("Unable to verify payment permissions");
+    if (!isOwner && !isManager) throw new Error("Only a manager or owner can confirm externally received payments");
 
     const { data: result, error } = await (supabase as any).rpc("record_verified_external_payment", {
       p_order_id: data.order_id,

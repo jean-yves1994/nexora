@@ -1,6 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
-import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { Search, Plus, Minus, Trash2, ShoppingCart, Printer, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -11,7 +10,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRWF } from "@/lib/format";
-import { createOrder } from "@/lib/orders.functions";
 import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
 import { cacheCatalogue, listOfflineOrders, readCatalogue, removeOfflineOrder, saveOfflineOrder, type OfflineOrder } from "@/lib/offline-store";
 

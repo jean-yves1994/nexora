@@ -154,6 +154,17 @@ BEFORE UPDATE OR DELETE ON public.payments
 FOR EACH ROW EXECUTE FUNCTION public.prevent_payment_ledger_mutation();
 
 
+
+
+ALTER TABLE public.payments ENABLE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS "Managers view payment ledger" ON public.payments;
+CREATE POLICY "Managers view payment ledger"
+ON public.payments FOR SELECT TO authenticated
+USING (
+  public.has_role(_user_id => auth.uid(), _role => 'owner'::public.app_role)
+  OR public.has_role(_user_id => auth.uid(), _role => 'manager'::public.app_role)
+);
+
 -- Refunds/reversals are separate append-only ledger events. The manager must
 -- verify the refund externally before recording it here.
 CREATE TABLE IF NOT EXISTS public.payment_reversals (

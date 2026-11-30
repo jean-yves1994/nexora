@@ -44,3 +44,76 @@ COMMENT ON COLUMN public.payments.confirmed_by IS
   'Owner/manager user who independently verified receipt outside Nexora.';
 COMMENT ON COLUMN public.payments.confirmed_at IS
   'Server timestamp when Nexora accepted the manager confirmation.';
+
+
+-- Idempotent, atomic confirmation endpoint used by both connected and offline
+-- terminals when they submit a locally queued manager confirmation.
+CREATE OR REPLACE FUNCTION public.record_verified_external_payment(
+  p_order_id uuid,
+  p_method public.payment_method,
+  p_amount numeric,
+  p_reference text,
+  p_request_id uuid
+)
+RETURNS jsonb
+LANGUAGE plpgsql
+SECURITY INVOKER
+SET search_path = public
+AS $$
+DECLARE
+  v_order public.orders%ROWTYPE;
+  v_existing public.payments%ROWTYPE;
+  v_paid numeric(12,2);
+  v_balance numeric(12,2);
+  v_status public.order_status;
+BEGIN
+  IF auth.uid() IS NULL OR NOT public.has_role(auth.uid(), 'owner'::public.app_role) THEN
+    RAISE EXCEPTION 'Only the owner/manager may confirm externally received payments'
+      USING ERRCODE = '42501';
+  END IF;
+  IF p_amount IS NULL OR p_amount <= 0 OR p_request_id IS NULL THEN
+    RAISE EXCEPTION 'A positive amount and request ID are required'
+      USING ERRCODE = '22023';
+  END IF;
+
+  SELECT * INTO v_existing FROM public.payments WHERE request_id = p_request_id;
+  IF FOUND THEN
+    IF v_existing.order_id <> p_order_id OR v_existing.amount <> p_amount OR v_existing.method <> p_method THEN
+      RAISE EXCEPTION 'Payment request ID was already used with different details'
+        USING ERRCODE = '23505';
+    END IF;
+    SELECT * INTO v_order FROM public.orders WHERE id = p_order_id;
+    SELECT COALESCE(sum(amount), 0) INTO v_paid FROM public.payments WHERE order_id = p_order_id;
+    v_balance := GREATEST(v_order.total_amount - v_paid, 0);
+    RETURN jsonb_build_object('status', v_order.status, 'paid_amount', v_paid, 'balance_due', v_balance, 'duplicate', true);
+  END IF;
+
+  SELECT * INTO v_order FROM public.orders WHERE id = p_order_id FOR UPDATE;
+  IF NOT FOUND THEN RAISE EXCEPTION 'Order not found' USING ERRCODE = 'P0002'; END IF;
+  IF v_order.status = 'cancelled' THEN RAISE EXCEPTION 'Cannot record payment for a cancelled order' USING ERRCODE = '22023'; END IF;
+
+  SELECT COALESCE(sum(amount), 0) INTO v_paid FROM public.payments WHERE order_id = p_order_id;
+  v_balance := v_order.total_amount - v_paid;
+  IF p_amount > v_balance THEN
+    RAISE EXCEPTION 'Payment exceeds outstanding balance of %', v_balance USING ERRCODE = '22023';
+  END IF;
+
+  INSERT INTO public.payments(order_id, method, amount, reference, request_id)
+  VALUES (p_order_id, p_method, p_amount, NULLIF(btrim(p_reference), ''), p_request_id);
+
+  v_paid := v_paid + p_amount;
+  v_balance := GREATEST(v_order.total_amount - v_paid, 0);
+  v_status := CASE WHEN v_balance = 0 THEN 'paid'::public.order_status ELSE 'pending_payment'::public.order_status END;
+
+  UPDATE public.orders
+  SET status = v_status,
+      paid_at = CASE WHEN v_status = 'paid' THEN now() ELSE NULL END,
+      payment_method = CASE WHEN v_status = 'paid' THEN p_method ELSE payment_method END,
+      updated_at = now()
+  WHERE id = p_order_id;
+
+  RETURN jsonb_build_object('status', v_status, 'paid_amount', v_paid, 'balance_due', v_balance, 'duplicate', false);
+END;
+$$;
+
+GRANT EXECUTE ON FUNCTION public.record_verified_external_payment(uuid, public.payment_method, numeric, text, uuid) TO authenticated;

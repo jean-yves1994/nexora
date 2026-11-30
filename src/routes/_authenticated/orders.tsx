@@ -458,6 +458,7 @@ function OrdersPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            {paymentHistory.length > 0 && <div className="rounded-md border p-3 space-y-2"><p className="text-sm font-medium">Confirmed payment history</p>{paymentHistory.map((payment) => <div key={payment.id} className="flex justify-between gap-3 text-xs"><span>{payment.method.replaceAll("_", " ")} · {payment.confirmed_at ? new Date(payment.confirmed_at).toLocaleString("en-GB") : "Recorded"}{payment.reference ? ` · Ref: ${payment.reference}` : ""}</span><strong>{formatRWF(payment.amount)}</strong></div>)}</div>}
             <p className="text-xs text-muted-foreground">Only an owner/manager can confirm a payment. Offline entries remain pending until the server accepts them.</p>
             <div>
               <Label>Payment method</Label>

@@ -19,6 +19,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { formatRWF } from "@/lib/format";
+import { saveOfflinePayment, listOfflinePayments, removeOfflinePayment, updateOfflinePayment, type OfflinePayment } from "@/lib/offline-store";
 import { cancelOrder } from "@/lib/orders.functions";
 import { markOrderPaid } from "@/lib/payments.functions";
 import {
@@ -84,6 +85,9 @@ function OrdersPage() {
   const [payAmount, setPayAmount] = useState<string>("");
   const [payReference, setPayReference] = useState("");
   const [busy, setBusy] = useState(false);
+  const [isPaymentManager, setIsPaymentManager] = useState(false);
+  const [roleChecked, setRoleChecked] = useState(false);
+  const [pendingPaymentSyncCount, setPendingPaymentSyncCount] = useState(0);
 
   const cancelOrderFn = useServerFn(cancelOrder);
   const markPaidFn = useServerFn(markOrderPaid);
@@ -106,6 +110,54 @@ function OrdersPage() {
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [statusFilter]);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      const { data: userData } = await supabase.auth.getUser();
+      if (!userData.user) { if (active) setRoleChecked(true); return; }
+      const { data } = await supabase.from("user_roles").select("role")
+        .eq("user_id", userData.user.id).eq("role", "owner").maybeSingle();
+      if (active) {
+        setIsPaymentManager(!!data);
+        setRoleChecked(true);
+      }
+    })();
+    return () => { active = false; };
+  }, []);
+
+  async function syncOfflinePayments() {
+    if (!isPaymentManager || !navigator.onLine) return;
+    const queued = await listOfflinePayments();
+    setPendingPaymentSyncCount(queued.length);
+    for (const payment of queued) {
+      try {
+        await markPaidFn({ data: {
+          order_id: payment.orderId,
+          method: payment.method,
+          amount: payment.amount,
+          reference: payment.reference,
+          request_id: payment.requestId,
+        } });
+        await removeOfflinePayment(payment.requestId);
+        toast.success(`Verified payment for ${payment.orderNumber} synced`);
+      } catch (error: any) {
+        await updateOfflinePayment({ ...payment, syncStatus: "failed", lastError: error?.message ?? "Sync failed" });
+      }
+    }
+    const remaining = await listOfflinePayments();
+    setPendingPaymentSyncCount(remaining.length);
+    if (queued.length !== remaining.length) await load();
+  }
+
+  useEffect(() => {
+    if (!isPaymentManager) return;
+    void syncOfflinePayments();
+    const onOnline = () => { void syncOfflinePayments(); };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isPaymentManager]);
 
   async function fetchItems(orderId: string): Promise<OrderItem[]> {
     const { data, error } = await supabase
@@ -154,13 +206,33 @@ function OrdersPage() {
       return;
     }
     setBusy(true);
+    const requestId = crypto.randomUUID();
     try {
+      if (!navigator.onLine) {
+        const pending: OfflinePayment = {
+          requestId,
+          orderId: payTarget.id,
+          orderNumber: payTarget.order_number,
+          method: payMethod,
+          amount,
+          reference: payReference.trim() || null,
+          createdAt: new Date().toISOString(),
+          syncStatus: "pending",
+        };
+        await saveOfflinePayment(pending);
+        const queued = await listOfflinePayments();
+        setPendingPaymentSyncCount(queued.length);
+        toast.warning("Saved locally — awaiting sync. Nexora has NOT recorded this payment yet.");
+        setPayTarget(null);
+        return;
+      }
       const paymentResult = await markPaidFn({
         data: {
           order_id: payTarget.id,
           method: payMethod,
           amount,
           reference: payReference.trim() || null,
+          request_id: requestId,
         },
       });
       const fullyPaid = (paymentResult as any)?.status === "paid";
@@ -214,10 +286,10 @@ function OrdersPage() {
         <div>
           <h1 className="text-2xl font-semibold">Orders</h1>
           <p className="text-sm text-muted-foreground">
-            Recent orders. Reprint bills or cancel before payment.
+            Recent orders. Payment confirmations are restricted to the owner/manager and are recorded only after external verification.
           </p>
         </div>
-        <Button variant="outline" size="sm" onClick={load} disabled={loading}>
+        <div className="flex items-center gap-2">\n        {pendingPaymentSyncCount > 0 && <Badge variant="outline">{pendingPaymentSyncCount} payment(s) awaiting sync</Badge>}\n        <Button variant="outline" size="sm" onClick={() => { void syncOfflinePayments(); void load(); }} disabled={loading}>
           <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh
         </Button>
       </div>
@@ -270,7 +342,7 @@ function OrdersPage() {
                     </TableCell>
                     <TableCell className="text-right">
                       <div className="flex justify-end gap-1 flex-wrap">
-                        {o.status !== "paid" && o.status !== "cancelled" && (
+                        {isPaymentManager && o.status !== "paid" && o.status !== "cancelled" && (
                           <Button
                             size="sm"
                             onClick={() => openPay(o)}
@@ -380,7 +452,7 @@ function OrdersPage() {
               </Select>
             </div>
             <div>
-              <Label htmlFor="pay-amount">Amount received (RWF)</Label>
+              <Label htmlFor="pay-amount">Externally received amount (RWF)</Label>
               <Input
                 id="pay-amount"
                 type="number"

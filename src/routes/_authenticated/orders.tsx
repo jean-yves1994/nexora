@@ -53,6 +53,8 @@ type OrderRow = {
   payment_method?: PaymentMethod | null;
 };
 
+type PaymentHistory = { id: string; amount: number; method: PaymentMethod; reference: string | null; confirmed_at: string | null; confirmed_by: string | null };
+
 type OrderItem = {
   product_name: string;
   unit_price: number;
@@ -86,6 +88,7 @@ function OrdersPage() {
   const [payReference, setPayReference] = useState("");
   const [paidAmount, setPaidAmount] = useState(0);
   const [balanceDue, setBalanceDue] = useState(0);
+  const [paymentHistory, setPaymentHistory] = useState<PaymentHistory[]>([]);
   const [busy, setBusy] = useState(false);
   const [isPaymentManager, setIsPaymentManager] = useState(false);
   const [roleChecked, setRoleChecked] = useState(false);
@@ -197,9 +200,11 @@ function OrdersPage() {
     setPayTarget(order);
     setPayMethod("cash");
     setPayReference("");
-    const { data, error } = await supabase.from("payments").select("amount").eq("order_id", order.id);
+    const { data, error } = await supabase.from("payments").select("id, amount, method, reference, confirmed_at, confirmed_by").eq("order_id", order.id).order("created_at", { ascending: true });
     if (error) { toast.error("Could not load payment history: " + error.message); setPayTarget(null); return; }
-    const alreadyPaid = (data ?? []).reduce((sum, payment) => sum + Number(payment.amount), 0);
+    const history = (data ?? []) as PaymentHistory[];
+    setPaymentHistory(history);
+    const alreadyPaid = history.reduce((sum, payment) => sum + Number(payment.amount), 0);
     const remaining = Math.max(Number(order.total_amount) - alreadyPaid, 0);
     setPaidAmount(alreadyPaid);
     setBalanceDue(remaining);

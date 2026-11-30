@@ -201,7 +201,8 @@ function OrdersPage() {
   async function confirmPay() {
     if (!payTarget) return;
     const amount = parseFloat(payAmount);
-    if (isNaN(amount) || amount < 0) {
+    if (!isPaymentManager) { toast.error("Only the owner/manager can confirm payments"); return; }
+    if (isNaN(amount) || amount <= 0) {
       toast.error("Enter a valid amount");
       return;
     }
@@ -289,7 +290,9 @@ function OrdersPage() {
             Recent orders. Payment confirmations are restricted to the owner/manager and are recorded only after external verification.
           </p>
         </div>
-        <div className="flex items-center gap-2">\n        {pendingPaymentSyncCount > 0 && <Badge variant="outline">{pendingPaymentSyncCount} payment(s) awaiting sync</Badge>}\n        <Button variant="outline" size="sm" onClick={() => { void syncOfflinePayments(); void load(); }} disabled={loading}>
+        <div className="flex items-center gap-2">
+        {pendingPaymentSyncCount > 0 && <Badge variant="outline">{pendingPaymentSyncCount} payment(s) awaiting sync</Badge>}
+        <Button variant="outline" size="sm" onClick={() => { void syncOfflinePayments(); void load(); }} disabled={loading}>
           <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh
         </Button>
       </div>
@@ -435,11 +438,13 @@ function OrdersPage() {
           <DialogHeader>
             <DialogTitle>Confirm payment · {payTarget?.order_number}</DialogTitle>
             <DialogDescription>
-              Total due: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>.
-              Partial payments are allowed. The order closes and stock is deducted only when the full balance is received.
+              Total order value: <strong>{payTarget ? formatRWF(payTarget.total_amount) : ""}</strong>. Partial payments are allowed.
+              <span className="block mt-2 text-sm">Customer payments happen outside Nexora. Confirm only after independently checking that the funds were received. Nexora does not collect or verify the payment.</span>
+              <span className="block mt-1 text-sm">Kitchen and bar preparation can continue independently of payment status.</span>
             </DialogDescription>
           </DialogHeader>
           <div className="space-y-3">
+            <p className="text-xs text-muted-foreground">Only an owner/manager can confirm a payment. Offline entries remain pending until the server accepts them.</p>
             <div>
               <Label>Payment method</Label>
               <Select value={payMethod} onValueChange={(v) => setPayMethod(v as PaymentMethod)}>
@@ -477,7 +482,7 @@ function OrdersPage() {
             <Button variant="ghost" onClick={() => setPayTarget(null)} disabled={busy}>
               Cancel
             </Button>
-            <Button onClick={confirmPay} disabled={busy}>
+            <Button onClick={confirmPay} disabled={busy || !isPaymentManager || !roleChecked}>
               <CreditCard className="h-4 w-4 mr-2" /> Record Payment
             </Button>
           </DialogFooter>

@@ -59,13 +59,14 @@ RETURNS jsonb
 LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = public
-AS $
+AS $function$
 DECLARE
   v_order public.orders%ROWTYPE;
   v_existing public.payments%ROWTYPE;
   v_paid numeric(12,2);
   v_balance numeric(12,2);
   v_status public.order_status;
+  v_payment_id uuid;
 BEGIN
   IF auth.uid() IS NULL OR NOT public.has_role(_role => 'owner'::public.app_role, _user_id => auth.uid()) THEN
     RAISE EXCEPTION 'Only the owner/manager may confirm externally received payments'
@@ -99,7 +100,14 @@ BEGIN
   END IF;
 
   INSERT INTO public.payments(order_id, method, amount, reference, request_id)
-  VALUES (p_order_id, p_method, p_amount, NULLIF(btrim(p_reference), ''), p_request_id);
+  VALUES (p_order_id, p_method, p_amount, NULLIF(btrim(p_reference), ''), p_request_id)
+  RETURNING id INTO v_payment_id;
+
+  INSERT INTO public.audit_logs(action, user_id, metadata)
+  VALUES ('payment_confirmed', auth.uid(), jsonb_build_object(
+    'order_id', p_order_id, 'payment_id', v_payment_id, 'amount', p_amount,
+    'method', p_method, 'reference', NULLIF(btrim(p_reference), ''), 'request_id', p_request_id
+  ));
 
   v_paid := v_paid + p_amount;
   v_balance := GREATEST(v_order.total_amount - v_paid, 0);
@@ -114,7 +122,7 @@ BEGIN
 
   RETURN jsonb_build_object('status', v_status, 'paid_amount', v_paid, 'balance_due', v_balance, 'duplicate', false);
 END;
-$$;
+$function$;
 
 GRANT EXECUTE ON FUNCTION public.record_verified_external_payment(uuid, public.payment_method, numeric, text, uuid) TO authenticated;
 

@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Search, Plus, Minus, Trash2, ShoppingCart, Printer, X } from "lucide-react";
+import { Search, Plus, Minus, Trash2, ShoppingCart, X, Utensils } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,7 +10,6 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { formatRWF } from "@/lib/format";
-import { printCustomerBill, printBarTicket, type PrintableOrder } from "@/lib/printing";
 import { cacheCatalogue, listOfflineOrders, readCatalogue, removeOfflineOrder, saveOfflineOrder, type OfflineOrder } from "@/lib/offline-store";
 
 export const Route = createFileRoute("/_authenticated/pos")({
@@ -29,6 +28,8 @@ type Product = {
   categories?: { name: string } | null;
 };
 
+type DiningTable = { id: string; table_number: string; status: string; current_order_id: string | null };
+
 type CartLine = {
   product_id: string;
   name: string;
@@ -39,6 +40,8 @@ type CartLine = {
 function PosPage() {
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<{ id: string; name: string }[]>([]);
+  const [tables, setTables] = useState<DiningTable[]>([]);
+  const [selectedTableId, setSelectedTableId] = useState("");
   const [activeCat, setActiveCat] = useState<string>("all");
   const [search, setSearch] = useState("");
   const [cart, setCart] = useState<CartLine[]>([]);
@@ -51,24 +54,29 @@ function PosPage() {
 
   async function loadData() {
     try {
-      const [{ data: prods, error: productsError }, { data: cats, error: categoriesError }] = await Promise.all([
+      const [{ data: prods, error: productsError }, { data: cats, error: categoriesError }, { data: tableRows, error: tablesError }] = await Promise.all([
         supabase
           .from("products")
           .select("id, name, sku, unit_price, stock_quantity, category_id, is_active, categories(name)")
           .eq("is_active", true)
           .order("name"),
         supabase.from("categories").select("id, name").order("name"),
+        (supabase.from("restaurant_tables" as any) as any).select("id, table_number, status, current_order_id").in("status", ["available", "occupied", "billing_requested"]).order("table_number"),
       ]);
       if (productsError) throw productsError;
       if (categoriesError) throw categoriesError;
+      if (tablesError) throw tablesError;
       setProducts((prods ?? []) as any);
       setCategories(cats ?? []);
+      setTables((tableRows ?? []) as DiningTable[]);
       await cacheCatalogue((prods ?? []) as Product[], cats ?? []);
     } catch (error) {
       const cached = await readCatalogue<Product>().catch(() => null);
       if (cached) {
         setProducts(cached.products);
         setCategories(cached.categories);
+        const { data: tableRows } = await (supabase.from("restaurant_tables" as any) as any).select("id, table_number, status, current_order_id").in("status", ["available", "occupied", "billing_requested"]).order("table_number");
+        setTables((tableRows ?? []) as DiningTable[]);
         toast.warning("Using the last saved catalogue. Stock and prices may have changed.");
       } else {
         toast.error("Catalogue unavailable. Connect once to load products for offline use.");
@@ -172,9 +180,13 @@ function PosPage() {
     setNotes("");
   }
 
-  async function submit(printBar: boolean) {
+  async function submit() {
     if (cart.length === 0) {
       toast.error("Cart is empty");
+      return;
+    }
+    if (!selectedTableId) {
+      toast.error("Select a table before sending this dine-in order.");
       return;
     }
     setSubmitting(true);
@@ -185,11 +197,10 @@ function PosPage() {
       createdAt,
       customerName: customerName || null,
       notes: notes || null,
-      serviceType: "counter",
-      tableId: null,
+      serviceType: "dine_in",
+      tableId: selectedTableId,
       items: cart.map((line) => ({ product_id: line.product_id, quantity: line.quantity, name: line.name, unit_price: line.unit_price })),
       total,
-      printBar,
       syncStatus: "pending",
     };
     try {
@@ -211,23 +222,7 @@ function PosPage() {
         savedOffline = true;
       }
 
-      const printable: PrintableOrder = {
-        order_number: orderNumber,
-        status: "unpaid",
-        customer_name: customerName || null,
-        notes: notes || null,
-        created_at: createdAt,
-        total_amount: total,
-        items: cart.map((line) => ({
-          product_name: line.name,
-          unit_price: line.unit_price,
-          quantity: line.quantity,
-          line_total: line.unit_price * line.quantity,
-        })),
-      };
-      toast.success(savedOffline ? "Order saved on this device. It will sync when internet returns." : `Order ${orderNumber} created`);
-      printCustomerBill(printable);
-      if (printBar) setTimeout(() => printBarTicket(printable), 600);
+      toast.success(savedOffline ? "Order saved locally and will sync when online." : `Order ${orderNumber} sent to preparation`);
       clearAll();
       setQueuedCount(await listOfflineOrders().then((orders) => orders.length).catch(() => 0));
     } catch (e: any) {
@@ -257,7 +252,7 @@ function PosPage() {
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div>
           <h1 className="text-2xl font-semibold">Point of Sale</h1>
-          <p className="text-sm text-muted-foreground">Create an order and print the customer bill.</p>
+          <p className="text-sm text-muted-foreground">Take the customer’s order, send it to preparation, and collect payment after service.</p>
         </div>
         <div className="flex items-center gap-2 text-sm">
           <Badge variant={isOnline ? "secondary" : "destructive"}>{isOnline ? "Online" : "Offline mode"}</Badge>
@@ -395,12 +390,20 @@ function PosPage() {
 
             <div className="space-y-2 pt-2 border-t border-border">
               <div>
-                <Label htmlFor="customer">Customer / Table (optional)</Label>
+                <Label htmlFor="table">Dining table</Label>
+                <select id="table" value={selectedTableId} onChange={(e) => setSelectedTableId(e.target.value)} className="w-full rounded-md border bg-background p-2 text-sm">
+                  <option value="">Select a table</option>
+                  {tables.map((table) => <option key={table.id} value={table.id}>{table.table_number}{table.status === "occupied" ? " · Open bill" : ""}</option>)}
+                </select>
+                <p className="text-xs text-muted-foreground">Choose an occupied table to add items to its open bill.</p>
+              </div>
+              <div>
+                <Label htmlFor="customer">Customer name (optional)</Label>
                 <Input
                   id="customer"
                   value={customerName}
                   onChange={(e) => setCustomerName(e.target.value)}
-                  placeholder="Table 5"
+                  placeholder="Customer name"
                 />
               </div>
               <div>
@@ -420,21 +423,11 @@ function PosPage() {
             </div>
 
             <div className="grid grid-cols-1 gap-2">
-              <Button
-                onClick={() => submit(false)}
-                disabled={submitting || cart.length === 0}
-              >
-                <Printer className="h-4 w-4 mr-2" />
-                Create &amp; Print Bill
+              <Button onClick={() => submit()} disabled={submitting || cart.length === 0 || !selectedTableId}>
+                <Utensils className="h-4 w-4 mr-2" />
+                {submitting ? "Sending order…" : "Send order to kitchen & bar"}
               </Button>
-              <Button
-                variant="outline"
-                onClick={() => submit(true)}
-                disabled={submitting || cart.length === 0}
-              >
-                <Printer className="h-4 w-4 mr-2" />
-                Create + Bar Ticket
-              </Button>
+              <p className="text-xs text-center text-muted-foreground">No payment is collected now. The customer pays after the meal; the bill remains open.</p>
               {cart.length > 0 && (
                 <Button variant="ghost" onClick={clearAll} disabled={submitting}>
                   <X className="h-4 w-4 mr-2" /> Clear

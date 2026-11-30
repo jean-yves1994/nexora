@@ -294,7 +294,8 @@ function OrdersPage() {
         {pendingPaymentSyncCount > 0 && <Badge variant="outline">{pendingPaymentSyncCount} payment(s) awaiting sync</Badge>}
         <Button variant="outline" size="sm" onClick={() => { void syncOfflinePayments(); void load(); }} disabled={loading}>
           <RefreshCw className={`h-4 w-4 mr-2 ${loading ? "animate-spin" : ""}`} /> Refresh
-        </Button>
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap gap-2">

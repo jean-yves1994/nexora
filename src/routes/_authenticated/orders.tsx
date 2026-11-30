@@ -119,11 +119,12 @@ function OrdersPage() {
   useEffect(() => {
     let active = true;
     (async () => {
-      const { data: userData } = await supabase.auth.getUser();
-      if (!userData.user) { if (active) setRoleChecked(true); return; }
-      const roleCacheKey = "nexora-payment-manager:" + userData.user.id;
+      const { data: sessionData } = await supabase.auth.getSession();
+      const currentUser = sessionData.session?.user;
+      if (!currentUser) { if (active) setRoleChecked(true); return; }
+      const roleCacheKey = "nexora-payment-manager:" + currentUser.id;
       const { data, error } = await supabase.from("user_roles").select("role")
-        .eq("user_id", userData.user.id).in("role", ["owner", "manager"]).maybeSingle();
+        .eq("user_id", currentUser.id).in("role", ["owner", "manager"]).maybeSingle();
       const allowed = error && !navigator.onLine
         ? window.localStorage.getItem(roleCacheKey) === "true"
         : !!data;
